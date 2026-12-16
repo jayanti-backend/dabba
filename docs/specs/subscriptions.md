@@ -88,7 +88,7 @@ CREATE TABLE subscription_seats (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subscription_id uuid NOT NULL REFERENCES subscriptions(id), label text NOT NULL CHECK (length(label) BETWEEN 1 AND 40),
   member_user_id uuid, invite_phone_hash text, invite_expires_at timestamptz,
-  diet text NOT NULL,                                    -- shared enum DietTag (veg|jain|eggetarian|nonveg)
+  diet text NOT NULL,                                    -- shared enum DietaryTag (veg|non_veg|egg|jain|no_onion_garlic)
   allergens text[] NOT NULL DEFAULT '{}',                -- shared enum Allergen
   notes text CHECK (length(notes) <= 200), default_address_id uuid NOT NULL,
   active boolean NOT NULL DEFAULT true, removed_at timestamptz, version int NOT NULL DEFAULT 1,
@@ -141,17 +141,20 @@ Payment confirmation arrives via the ledger gateway webhook (ledger module), not
 
 ## 6. Service interface
 ```ts
-export type Diet = 'veg'|'jain'|'eggetarian'|'nonveg';
+// Canonical: docs/contracts.md. Diet = shared DietaryTag (was 'veg'|'jain'|'eggetarian'|'nonveg').
 export interface SeatDayView { id: string; seatId: string; subscriptionId: string; periodId: string; ownerUserId: string;
   memberUserId: string|null; seatLabel: string; deliveryDate: string; cookId: string; addressId: string;
-  diet: Diet; allergens: string[]; notes: string|null; funding: 'prepaid'|'trial'; pricePerMealPaise: number;
+  diet: DietaryTag; allergens: Allergen[]; notes: string|null; funding: 'prepaid'|'trial'; pricePerMealPaise: number;
   replacementOptOut: boolean; status: SeatDayStatus; version: number }
 export function workingDays(from: string, to: string, tx?: Tx): Promise<string[]>;
 export function isWorkingDay(date: string, tx?: Tx): Promise<boolean>;
 export function getCutoffs(date: string): Promise<{ changeCutoffAt: Date; lateSkipUntil: Date }>;
-export function onPaymentCaptured(e: { referenceId: string /*periodId*/; paymentId: string; amountPaise: number }, tx: Tx): Promise<void>;
+/** after_commit handler of ledger `payment.captured`. */
+export function onPaymentCaptured(e: { paymentId: string; gatewayPaymentId: string; customerId: string; subscriptionId: string; periodId: string; amountPaise: number }, tx: Tx): Promise<void>;
 export function expirePaymentHolds(now: Date): Promise<number>;                       // job
-export function settleEndedPeriods(businessDate: string): Promise<number>;            // job, idempotent per period
+/** Settlement is orchestrated by jobs/: listPeriodsToSettle → orders.getPeriodOrderStats → settlePeriod (was settleEndedPeriods; cycle break). */
+export function listPeriodsToSettle(businessDate: string, tx?: Tx): Promise<Array<{ periodId: string; subscriptionId: string; endDate: string }>>;
+export function settlePeriod(periodId: string, stats: { deliveredPaise: number; allTerminal: boolean }, tx: Tx): Promise<{ settled: boolean }>; // idempotent
 /** Orders: seat-days to materialise for a date (optionally one cook). */
 export function listSchedulableSeatDays(date: string, opts: { cookId?: string }, tx: Tx): Promise<SeatDayView[]>;
 /** Orders: transfer capacity-hold ownership to the order. Conditional on status SCHEDULED. */
@@ -159,25 +162,27 @@ export function markOrdered(seatDayId: string, orderId: string, tx: Tx): Promise
 export function getSeatDay(seatDayId: string, tx?: Tx): Promise<SeatDayView|null>;
 export function getCookSchedule(cookId: string, date: string): Promise<SeatDayView[]>; // provisional board
 export function getSubscriptionSummary(subscriptionId: string): Promise<{ ownerUserId: string; cookId: string; kind: 'paid'|'trial'; status: string; replacementOptOut: boolean }>;
-export function hasPriorPaidSubscription(userId: string, tx?: Tx): Promise<boolean>;   // growth (referral)
-export function hasAnySubscription(userId: string, tx?: Tx): Promise<boolean>;         // growth (trial)
+export function countActive(date: string, tx?: Tx): Promise<{ subscriptions: number; seats: number }>;       // ops tiles
+export function listForUser(userId: string, tx?: Tx): Promise<SubscriptionSummary[]>;                       // ops customer 360 (owner + member)
+// hasPriorPaidSubscription / hasAnySubscription REMOVED: growth projects facts from events subscription.created / subscription.activated (cycle break).
 ```
+Events added (docs/contracts.md §5): `subscription.created {subscriptionId, ownerUserId, cookId, kind}` (in_tx → growth); `subscription.activated` payload `{subscriptionId, ownerUserId, cookId, kind, periodId}`; `seat_day.changed {seatDayId, subscriptionId, orderId|null, change}` is emitted **in_tx** and replaces the direct `orders.applySeatDayChange` call (orders' handler may throw, e.g. ORDER_IN_PROGRESS, rolling back the change).
 
 ### 6.1 Dependencies (external functions assumed)
 | Function | Used for |
 |---|---|
-| `menus.getPlan(planId)` → `{id, cookId, pricePerMealPaise, dietTags[], active}` | price lock, diet check |
-| `menus.planSupportsDiet(planId, diet, allergens)` → `{ok, reasons[]}` | DIET_INCOMPATIBLE at subscribe/seat edit |
-| `capacity.reserve(cookId, date, n, tx)` → `boolean`; `capacity.release(cookId, date, n, tx)` | holds (ADR-03) |
-| `cooks.getCook(cookId)` → `{status, verified}`; `cooks.isAvailable(cookId, date)`; `cooks.servesAddress(cookId, addressId)` | validation |
-| `identity.getAddress(addressId)` → `{id, userId}`; `identity.hashPhone(phone)`; `identity.getUser(userId)` | ownership, invites |
-| `ledger.createPaymentIntent({userId, amountPaise, purpose:'subscription_period', referenceId, idempotencyKey}, tx)` → `{intentId, clientSecret}` | advance payment |
-| `ledger.recordPayment(...)` (called by ledger webhook; posts `gateway:clearing` Dr / `customer:{id}:prepaid` Cr) then emits `payment.captured` | activation |
-| `ledger.getBalances(userId)` → `{prepaidPaise, creditPaise}`; `ledger.post(...)`; `ledger.requestRefund({userId, amountPaise, reason, referenceId, idempotencyKey}, tx)`; `ledger.compensateLateSkip({orderId, cookId, amountPaise, idempotencyKey}, tx)` | credit, settlement, Q3 |
-| `orders.applySeatDayChange(seatDayId, change, tx)`; `orders.sumDeliveredForPeriod(periodId)`; `orders.allTerminalForPeriod(periodId)` | post-generation changes, settlement |
-| `growth.claimTrial(userId, {deviceFingerprint, addressId}, tx)` → `{trialId}` | trial |
-| `policy.get(key, at?)`, `audit.write(...)`, `clock.now()`, `events.emit/on` (core) | — |
-| `notifications.notify(userId, {type, entity, entityId, data}, tx)` | §7 |
+| `menus.getPlan(planId)` → `Plan` (`dietaryTag`, `excludesAllergens`, `pricePerMealPaise`, `status`); `menus.getPlanPriceAt(planId, at)` | price lock |
+| `menus.isPlanCompatible(plan, {diet, allergens})` (pure) → boolean | DIET_INCOMPATIBLE at subscribe/seat edit |
+| `capacity.reserveMany({cookId, dates, qty:1, refType:'subscription_seat'\|'trial', refId: seatId}, tx)` (throws CAPACITY_EXHAUSTED{details.failures}); `capacity.release({refType, refId: seatId, date, reason}, tx)` / `releaseRange` | holds (ADR-03); ref kept for life, order owns it after `markOrdered` |
+| `cooks.assertCookActive(cookId)`; `cooks.isAvailableOn(cookId, date)`; `cooks.servesLocation(cookId, point)` (point from `identity.getAddress`) | validation |
+| `identity.getAddress(addressId)` / `assertAddressUsable(addressId, userId)`; `identity.hashPhone(phone)`; `identity.getUser(userId)` | ownership, invites |
+| `ledger.createPaymentOrder({customerId, subscriptionId, periodId, amountPaise, idempotencyKey}, tx)` → `{paymentId, gatewayOrderId, gateway}` (ledger does no ownership check — we do) | advance payment |
+| ledger webhook → `recordPayment` → event `payment.captured {…, periodId}` (after_commit) → `onPaymentCaptured` | activation |
+| `ledger.customerBalances(customerId)`; `ledger.post(...)`; `ledger.requestRefund({customerId, amountPaise, source:'cancellation', reason, requestedBy, idempotencyKey}, tx)`; late-skip comp (Q3) = `ledger.post({kind:'compensation', idempotencyKey:'lateskip:'+orderId, entries:[platform:compensation_expense +a, cook:{id}:payable −a]})` | credit, settlement, Q3 |
+| post-generation changes → in_tx event `seat_day.changed` (orders listens); settlement stats come from jobs/ (`orders.getPeriodOrderStats`) — **no direct orders calls** | cycle break |
+| `growth.claimTrial(userId, {deviceFingerprint, addressId}, tx)` → `{trialId, trialMeals}` | trial |
+| `policy.get(key, at?)`, `audit.write(entry, tx)`, `clock.now()`, `events.emit(name, payload, tx?)/on` (core) | — |
+| `notifications.notify(userId, {type, title, body, entityType?, entityId?}, tx)` | §7 |
 
 ## 7. Events / notifications / alerts emitted
 | Event / notify | When | To |

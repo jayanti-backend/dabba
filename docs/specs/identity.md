@@ -162,7 +162,11 @@ getCookSafeCustomerViews(userIds: string[], tx?: Tx): Promise<CookSafeCustomerVi
 getTrialIdentityKeys(userId: string, tx?: Tx): Promise<{ phone: string; deviceFpHashes: string[]; addressHashes: string[] }>
 findUsersByTrialKeys(keys: { phone?: string; deviceFpHashes?: string[]; addressHashes?: string[] }, tx?: Tx): Promise<string[]>
 computeAddressHash(a: { line1: string; pincode: string; lat: number; lng: number }): string   // pure
+hashPhone(phone: string): string                     // pure HMAC(pepper); seat invites (subscriptions) — docs/contracts.md
+hashDeviceFingerprint(raw: string): string           // pure sha256 = user_devices.fp_hash (growth) — docs/contracts.md
 revokeAllSessions(userId: string, tx?: Tx): Promise<number>
+searchUsers(f: { role?: Role; q?: string; cursor?: string; limit?: number }): Promise<{ items: User[]; nextCursor: string|null }>  // ops (q = phone/name)
+listAdmins(scope: Scope, tx?: Tx): Promise<User[]>                    // notifications.notifyAdmins, ops alert assignment
 ```
 
 ## 7. Events / notifications / alerts emitted

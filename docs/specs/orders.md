@@ -114,17 +114,28 @@ For future dates where no orders exist the board returns `provisional: true` bui
 ```ts
 export type OrderStatus = 'SCHEDULED'|'CONFIRMED'|'PREPARING'|'READY'|'PICKED_UP'|'DELIVERED'|'SKIPPED'
   |'REALLOCATING'|'UNFULFILLED'|'DELIVERY_FAILED'|'CANCELLED';
-export interface Actor { id: string|null; role: 'customer'|'cook'|'rider'|'admin'|'system' }
-export interface OrderView { id: string; seatDayId: string; subscriptionId: string; payerUserId: string; memberUserId: string|null;
-  deliveryDate: string; cookId: string; originalCookId: string; capacityCookId: string|null; status: OrderStatus;
+// Actor = core Actor { id: string|null; role: Role|'system'; scopes } (docs/contracts.md)
+export interface OrderView { id: string; seatDayId: string; seatId: string; periodId: string; subscriptionId: string; payerUserId: string; memberUserId: string|null;
+  seatLabel: string; deliveryDate: string; cookId: string; originalCookId: string; capacityCookId: string|null; status: OrderStatus;
   funding: 'prepaid'|'trial'; billedPricePaise: number; cookPricePaise: number; addressId: string;
-  diet: string; allergens: string[]; notes: string|null; version: number }
+  diet: DietaryTag; allergens: Allergen[]; notes: string|null; deliveredAt: string|null; changedAt: string; version: number }
 export function generateOrders(date: string, opts?: { cookId?: string }): Promise<{ generated: number; confirmed: number; reallocating: number }>;
 export function transition(orderId: string, to: OrderStatus, actor: Actor,
-  opts?: { expectedVersion?: number; reason?: string; at?: Date }, tx?: Tx): Promise<OrderView>; // delivery uses PICKED_UP/DELIVERED/DELIVERY_FAILED
-export function applySeatDayChange(seatDayId: string,
-  change: { kind: 'skip'; late: boolean } | { kind: 'address'; addressId: string } | { kind: 'prefs'; diet: string; allergens: string[]; notes: string|null },
-  tx: Tx): Promise<OrderView|null>;                                                        // null = no order yet
+  opts?: { expectedVersion?: number; reason?: string; at?: Date; data?: Record<string, unknown> }, tx?: Tx): Promise<OrderView>; // delivery uses READY(data.inferred)/PICKED_UP/DELIVERED/DELIVERY_FAILED(data.failReason)
+/** in_tx handler of subscriptions `seat_day.changed` (was direct applySeatDayChange; cycle break). No-op if orderId null; throws ORDER_IN_PROGRESS etc. */
+export function onSeatDayChanged(e: { seatDayId: string; subscriptionId: string; orderId: string|null;
+  change: { kind: 'skip'; late: boolean } | { kind: 'unskip' } | { kind: 'address'; addressId: string }
+    | { kind: 'prefs'; diet: DietaryTag; allergens: Allergen[]; notes: string|null } | { kind: 'cancel' } }, tx: Tx): Promise<void>;
+/** after_commit handler of menus `menu.day_changed`: revalidate CONFIRMED orders; incompatible → emit order.reallocation_requested. */
+export function onMenuDayChanged(e: { cookId: string; date: string; variant: DietaryTag; before: string[]; after: string[] }, tx: Tx): Promise<void>;
+export function listForDate(date: string, f?: { statuses?: OrderStatus[]; cursor?: string; limit?: number }, tx?: Tx): Promise<{ items: OrderView[]; nextCursor: string|null }>; // delivery, ops
+export function countByStatus(date: string, tx?: Tx): Promise<Record<OrderStatus, number>>;               // ops tiles
+export function getDeliveryDetails(orderIds: string[], tx?: Tx): Promise<Array<{ orderId: string; date: string; status: OrderStatus;
+  cookId: string; customerId: string; addressId: string; address: Address; recipientFirstName: string; mealLabel: string;
+  slot: { start: string; end: string }; readyAt: string|null }>>;                                           // delivery
+export function getCookReliabilityStats(cookIds: string[], sinceDate: string, tx?: Tx): Promise<Map<string, { assigned: number; fulfilled: number }>>; // discovery
+export function getPeriodOrderStats(periodIds: string[], tx?: Tx): Promise<Map<string, { deliveredCount: number; deliveredPaise: number; allTerminal: boolean }>>; // settlement job
+export function listForReconciliation(from: string, to: string, tx?: Tx): Promise<Array<{ orderId: string; status: OrderStatus; deliveryDate: string }>>; // ops → ledger recon
 /** fulfilment: claim for reallocation; false if already claimed / not eligible. */
 export function beginReallocation(orderId: string, runId: string, tx: Tx): Promise<boolean>;
 export function completeReallocation(orderId: string, runId: string,
@@ -132,30 +143,29 @@ export function completeReallocation(orderId: string, runId: string,
   tx: Tx): Promise<OrderView>;                                    // caller has already reserved at new cook; orders releases nothing here except via capacity_cook_id swap rules
 export function listOrdersForCookDate(cookId: string, date: string, statuses: OrderStatus[], tx?: Tx): Promise<OrderView[]>;
 export function getOrder(orderId: string, tx?: Tx): Promise<OrderView|null>;
-export function getChargeContext(orderId: string, tx?: Tx): Promise<{ orderId: string; payerUserId: string; cookId: string;
-  billedPricePaise: number; cookPricePaise: number; funding: 'prepaid'|'trial' }>;
-export function sumDeliveredForPeriod(periodId: string): Promise<number>;
-export function allTerminalForPeriod(periodId: string): Promise<boolean>;
+// getChargeContext → internal; sumDeliveredForPeriod / allTerminalForPeriod → replaced by getPeriodOrderStats (docs/contracts.md)
 ```
-`completeReallocation` capacity contract: `assigned` sets `capacity_cook_id = newCookId` (fulfilment already called `capacity.reserve(newCookId)` and `capacity.release(oldCapacityCookId)` in the same tx); `unfulfilled`/`opted_out` → orders calls `capacity.release(capacity_cook_id)` if not null and sets it NULL.
+`completeReallocation` capacity contract: `assigned` sets `capacity_cook_id = newCookId` (fulfilment already called `capacity.reassign({refType, refId: seatId, date, toCookId})` in the same tx); `unfulfilled`/`opted_out` → orders calls `capacity.release({refType, refId: seatId, date, reason})` if `capacity_cook_id` not null and sets it NULL. Capacity ref of an order = its seat-day ref (`'subscription_seat'|'trial'`, seatId).
 
 ### 6.1 Dependencies
 | Function | Used for |
 |---|---|
 | `subscriptions.listSchedulableSeatDays`, `markOrdered`, `getCookSchedule`, `getCutoffs`, `isWorkingDay` | generation, board, cutoffs |
-| `capacity.release(cookId, date, n, tx)` | ORD-BR-5 |
-| `cooks.isAvailable(cookId, date)` | validation |
-| `menus.checkCompatibility(cookId, date, {diet, allergens})` → `{compatible, reasons[]}` | validation |
-| `fulfilment.requestReallocation({orderIds, cookId, date, trigger}, tx?)` (enqueues; runs after commit) | REALLOCATING |
-| `ledger.chargeDeliveredMeal({orderId, payerUserId, cookId, billedPricePaise, cookPricePaise, funding, idempotencyKey:'charge:order:'+id}, tx)` → `{transactionId}` (if ledger exposes `(orderId)` only, it calls `orders.getChargeContext`) | ORD-FR-7 |
-| `notifications.notify(userId, {...}, tx)`, `notifications.raiseAlert({severity, type, entity, entityId, message, dedupeKey}, tx)` | §7 |
-| `policy.get`, `audit.write`, `clock.now`, `events.emit` | — |
+| `capacity.release({refType, refId: seatId, date, reason}, tx)` | ORD-BR-5 |
+| `cooks.isAvailableOn(cookId, date)` | validation |
+| `menus.checkMealCompatibility(cookId, date, {diet, allergens})` → `{compatible, reasons[]}` | validation |
+| `identity.getAddress`, `identity.getCookSafeCustomerViews` | `getDeliveryDetails` composition |
+| emit `order.reallocation_requested {orderIds, cookId, date, trigger}` (after_commit; fulfilment listens — **no direct fulfilment call**, cycle break) | REALLOCATING |
+| `ledger.chargeDeliveredMeal({orderId, payerUserId, cookId, deliveryDate, billedPricePaise, cookPricePaise, funding}, tx)` → `{txnId, created}` (key `charge:{orderId}` derived by ledger; ledger never calls orders) | ORD-FR-7 |
+| `notifications.notify(userId, {type, title, body, entityType?, entityId?}, tx)`, `notifications.raiseAlert({severity, type, entityType, entityId, message, dedupeKey}, tx)` | §7 |
+| `policy.get`, `audit.write(entry, tx)`, `clock.now`, `events.emit(name, payload, tx)` | — |
 
 ## 7. Events / notifications / alerts emitted
 | Event / message | Trigger | Recipient |
 |---|---|---|
-| `order.delivered` {orderId, payerUserId, funding} | DELIVERED | growth (referral qualify), support |
-| `order.status_changed` | every transition | ops dashboard, delivery |
+| `order.delivered` {orderId, payerUserId, cookId, deliveryDate, funding, deliveredAt, chargeTxnId} (after_commit) | DELIVERED | growth (referral qualify), support |
+| `order.status_changed` {orderId, from, to, cookId, previousCookId?, deliveryDate, version} (in_tx) | every transition | delivery (`onOrderStatusChanged`), ops dashboard |
+| `order.reallocation_requested` {orderIds, cookId, date, trigger} (after_commit) | → REALLOCATING | fulfilment |
 | notify `ORDER_CHANGED` | change after cook viewed board (ORD-BR-9) | cook |
 | notify `ORDERS_CONFIRMED` {date, count} | generation complete | each cook |
 | alert `ORDER_GENERATION_FAILED` (high) | run FAILED | ops |

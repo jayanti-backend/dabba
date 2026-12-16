@@ -141,7 +141,9 @@ getCook(cookId: string, tx?: Tx): Promise<Cook>                                 
 getCooks(cookIds: string[], tx?: Tx): Promise<Cook[]>
 getCookByUserId(userId: string, tx?: Tx): Promise<Cook|null>
 assertCookActive(cookId: string, tx?: Tx): Promise<Cook>                         // COOK_NOT_ACTIVE unless verified
-getPublicProfiles(cookIds: string[], tx?: Tx): Promise<CookPublic[]>
+getPublicProfiles(cookIds: string[], tx?: Tx): Promise<CookPublic[]>  // CookPublic {id, displayName, bio, cuisineTags, locality, verifiedAt}
+getKitchenPickupInfo(cookIds: string[], tx?: Tx): Promise<Array<{ cookId: string; kitchenName: string; line1: string;
+  locality: string; pincode: string; lat: number; lng: number }>>   // delivery/containers only (docs/contracts.md)
 servesLocation(cookId: string, point: GeoPoint, tx?: Tx): Promise<{ serves: boolean; distanceKm: number }>
 findCooksServing(point: GeoPoint, opts?: { city?: string }, tx?: Tx): Promise<Array<{ cookId: string; distanceKm: number }>> // verified only
 isAvailableOn(cookId: string, date: string, tx?: Tx): Promise<boolean>           // verified AND no active unavailability covering date
@@ -150,18 +152,26 @@ listUnavailability(cookId: string, range: { from: string; to: string }, tx?: Tx)
 declareUnavailability(input: { cookId: string; startDate: string; endDate: string; reason: UnavailabilityReason; note?: string },
   actor: Actor, tx?: Tx): Promise<Unavailability>
 cancelUnavailability(unavailabilityId: string, actor: Actor, tx?: Tx): Promise<Unavailability>
+// admin (ops) — audited in same tx; emit cook.verified/rejected/suspended/reinstated (docs/contracts.md)
+listCooks(f: { status?: CookStatus[]; city?: string; q?: string; cursor?: string; limit?: number }): Promise<{ items: Cook[]; nextCursor: string|null }>
+countByStatus(tx?: Tx): Promise<Record<CookStatus, number>>
+verify(cookId: string, actor: Actor, note?: string): Promise<Cook>          // INVALID_STATE, CHECKLIST_INCOMPLETE
+reject(cookId: string, actor: Actor, note: string): Promise<Cook>
+suspend(cookId: string, actor: Actor, note: string): Promise<Cook>
+reinstate(cookId: string, actor: Actor, note?: string): Promise<Cook>
+getStatusHistory(cookId: string): Promise<Array<{ from: CookStatus|null; to: CookStatus; actorId: string|null; note: string|null; at: string }>> // from audit_log
 ```
 `Actor = { id: string; role: Role; scopes: Scope[] }` (core).
 
 ## 7. Events / notifications / alerts emitted
-Events via core `events.emit(tx, name, payload)`; in-tx subscribers run in the same transaction, after-commit subscribers after commit (see NQ-C4).
+Events via core `events.emit(name, payload, tx)` (docs/contracts.md §1); in-tx subscribers run in the same transaction, after-commit subscribers after commit (see NQ-C4).
 
 | Event | Payload | Consumers |
 |-------|---------|-----------|
 | `cook.submitted` | `{cookId}` | notifications → ops inbox |
 | `cook.verified` / `cook.rejected` | `{cookId, actorId, reason?}` | notifications → cook |
 | `cook.suspended` / `cook.reinstated` | `{cookId, actorId, reason}` | capacity (in-tx: block/unblock future dates), fulfilment (after-commit: affected orders), notifications |
-| `cook.unavailability_declared` | `{cookId, unavailabilityId, startDate, endDate, isShortNotice, declaredRole}` | capacity (in-tx: block dates), fulfilment (after-commit: reallocation), notifications |
+| `cook.unavailability_declared` | `{cookId, unavailabilityId, startDate, endDate, isShortNotice, declaredRole, declaredBy}` | capacity (in-tx: block dates), fulfilment (after-commit: reallocation), notifications |
 | `cook.unavailability_cancelled` | `{cookId, unavailabilityId, startDate, endDate}` | capacity (in-tx: unblock), notifications |
 | `cook.kitchen_changed` | `{cookId, before, after}` | ops alert (medium) |
 Alerts: `cook.short_notice_unavailability` (high) when `isShortNotice`; `cook.pending_verification` (low) on submit.

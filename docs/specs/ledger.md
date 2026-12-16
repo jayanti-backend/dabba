@@ -13,7 +13,7 @@ Single place where money moves. Append-only double-entry ledger in integer paise
 | LED-FR-3 | Balances are computed from entries only (view `ledger_account_balances`); no stored balance columns. | FIN-01 |
 | LED-FR-4 | Gateway adapter (`createOrder`, `verifyWebhookSignature`, `parseWebhook`, `createRefund`, `listCapturedPayments`) + `MockGateway`. `payments` table with status. | Q18, CUS-03 |
 | LED-FR-5 | `recordPayment`: on verified `payment.captured` webhook, Dr `gateway:clearing` / Cr `customer:{payer}:prepaid`. Idempotent per gateway payment id. | FIN-02 |
-| LED-FR-6 | `chargeDeliveredMeal(orderId)`: only for order status `DELIVERED`; exactly one charge per order (BR-4..BR-7). | FIN-03, FIN-04, FUL-07 |
+| LED-FR-6 | `chargeDeliveredMeal(chargeContext, tx)`: called only by orders inside the DELIVERED transition; exactly one charge per order (BR-4..BR-7). | FIN-03, FIN-04, FUL-07 |
 | LED-FR-7 | `postCustomerCredit`: compensation / referral / manual credit to `customer:{id}:credit`, cost charged to a named account. `moveCost` re-attributes an already posted cost. | FIN-05, FIN-06 |
 | LED-FR-8 | Refunds: request → finance approval → gateway refund → posted; rejection/failure handled. | Q4, CUS-11 |
 | LED-FR-9 | Weekly payout run: one payout + statement lines per cook; posts Dr `cook:{id}:payable` / Cr `bank:payouts`. Idempotent per period. | FIN-07, COK-09 |
@@ -26,7 +26,7 @@ Single place where money moves. Append-only double-entry ledger in integer paise
 | LED-BR-1 | Amounts are integer paise (`bigint`, JS `number` checked with `Number.isSafeInteger`). No floats anywhere. Percent maths: `Math.floor(price * pct / 100)`; remainder stays with cook. | NFR-02 |
 | LED-BR-2 | Sign: positive = debit, negative = credit. Liability/revenue accounts are credit-normal; APIs expose "normal" balances (`-sum` for liabilities/revenue). | template |
 | LED-BR-3 | Accounts (ADR-04 only): `customer:{uuid}:prepaid`, `customer:{uuid}:credit`, `cook:{uuid}:payable`, `platform:{commission,trial_expense,compensation_expense,replacement_subsidy,referral_expense,rider_fault_expense}`, `gateway:clearing`, `bank:payouts`. Enforced by CHECK regex. | ADR-04 |
-| LED-BR-4 | Charge only if `orders.get(id).status === 'DELIVERED'`; otherwise `ORDER_NOT_DELIVERED`, nothing posted. SKIPPED/UNFULFILLED/DELIVERY_FAILED/CANCELLED never charged. | ADR-05, T5 |
+| LED-BR-4 | Charge only from inside `orders.transition(→DELIVERED)` (same tx; orders passes the charge context — ledger never calls orders, docs/contracts.md). Any other caller/state is a bug caught by recon R3. SKIPPED/UNFULFILLED/DELIVERY_FAILED/CANCELLED never charged. | ADR-05, T5 |
 | LED-BR-5 | Commission = `floor(cookPrice * commission.percent / 100) + commission.flat_paise` (Q5), read with `policy.get(key, order.serviceDate)`. Cook share = cookPrice − commission (must be ≥ 0 else `POLICY_INVALID`). | Q5 |
 | LED-BR-6 | Normal charge (`customerPrice == cookPrice`): Dr payer `prepaid` customerPrice; Cr `cook:payable` cookShare; Cr `platform:commission` commission. Payer = subscription owner (Q13). | ADR-05, Q13 |
 | LED-BR-7 | Replacement (`cookPrice ≠ customerPrice`): customer billed original price, replacement cook on own price; Dr `platform:replacement_subsidy` (cookPrice − customerPrice, may be negative = credit). Commission base = cookPrice (LQ-1). | Q10 |
@@ -94,7 +94,7 @@ CREATE VIEW ledger_account_balances AS
 
 CREATE TABLE payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id uuid NOT NULL, subscription_id uuid,
+  customer_id uuid NOT NULL, subscription_id uuid, period_id uuid,   -- period_id: echoed in payment.captured (contracts.md)
   gateway text NOT NULL, gateway_order_id text NOT NULL UNIQUE, gateway_payment_id text UNIQUE,
   amount_paise bigint NOT NULL CHECK (amount_paise > 0),
   refunded_paise bigint NOT NULL DEFAULT 0 CHECK (refunded_paise BETWEEN 0 AND amount_paise),
@@ -181,20 +181,25 @@ export const ledger = {
   getBalance(account: string, asOf?: Date): Promise<Paise>,                    // raw debit-positive
   customerBalances(customerId: string): Promise<{ prepaidPaise: Paise; creditPaise: Paise }>, // normal sign
   cookPayable(cookId: string, asOfDate?: BizDate): Promise<Paise>,               // normal sign
-  createPaymentOrder(i: { customerId: string; subscriptionId: string; amountPaise: Paise }): Promise<{ paymentId: string; gatewayOrderId: string }>,
+  createPaymentOrder(i: { customerId: string; subscriptionId: string; periodId: string; amountPaise: Paise; idempotencyKey: string }, tx?: Tx)
+    : Promise<{ paymentId: string; gatewayOrderId: string; gateway: string }>,   // service-only, called by subscriptions (owns ownership check)
   handleWebhook(gateway: string, rawBody: string, signature: string): Promise<{ duplicate: boolean }>,
   recordPayment(i: { gatewayPaymentId: string; gatewayOrderId: string; amountPaise: Paise; capturedAt: Date }, tx?: Tx): Promise<{ paymentId: string; txnId: string; created: boolean }>,
-  chargeDeliveredMeal(orderId: string, tx?: Tx): Promise<{ txnId: string; created: boolean }>,
+  chargeDeliveredMeal(i: { orderId: string; payerUserId: string; cookId: string; deliveryDate: BizDate; billedPricePaise: Paise;
+    cookPricePaise: Paise; funding: 'prepaid'|'trial' }, tx: Tx): Promise<{ txnId: string; created: boolean }>,   // was (orderId) + orders.get
   postCustomerCredit(i: { customerId: string; amountPaise: Paise; kind: 'compensation'|'referral_reward'|'credit_adjustment';
     chargeTo: CostParty; idempotencyKey: string; memo: string; refs?: TxnRefs; createdBy?: string }, tx?: Tx): Promise<{ txnId: string; created: boolean }>,
   moveCost(i: { from: CostParty; to: CostParty; amountPaise: Paise; idempotencyKey: string; memo: string; refs?: TxnRefs; createdBy: string }, tx?: Tx): Promise<{ txnId: string; created: boolean }>,
-  requestRefund(i: { customerId: string; amountPaise: Paise; source: 'customer_request'|'cancellation'|'ops'; reason: string; requestedBy: string }): Promise<{ refundId: string }>,
+  requestRefund(i: { customerId: string; amountPaise: Paise; source: 'customer_request'|'cancellation'|'ops'; reason: string; requestedBy: string|null; idempotencyKey?: string }, tx?: Tx): Promise<{ refundId: string }>,
   decideRefund(refundId: string, d: { approve: boolean; note: string; actorId: string }): Promise<Refund>,
   runWeeklyPayouts(periodEnd: BizDate, actorId?: string): Promise<PayoutRun>,     // idempotent per periodEnd
   customerStatement(customerId: string, from: BizDate, to: BizDate): Promise<Statement>,
   cookEarningsStatement(cookId: string, from: BizDate, to: BizDate): Promise<EarningsStatement>,
   dailyReport(date: BizDate): Promise<DailyReport>, monthlyReport(month: string): Promise<MonthlyReport>,
-  runReconciliation(from: BizDate, to: BizDate): Promise<ReconRun>,
+  runReconciliation(from: BizDate, to: BizDate, orders: { orderId: string; status: string }[]): Promise<ReconRun>, // R3 input from ops job (orders.listForReconciliation)
+  hashPaymentInstrument(token: string): string,                                   // growth trial key
+  pendingSummary(): Promise<{ refunds: { count: number; amountPaise: Paise }; payouts: { count: number; amountPaise: Paise } }>, // ops
+  listPayments(customerId: string): Promise<Payment[]>,                            // ops customer 360
 };
 export interface PaymentGateway {
   readonly name: string;
@@ -213,20 +218,18 @@ Idempotency keys: `payment:{gatewayPaymentId}`, `charge:{orderId}`, `refund:{ref
 ### Dependencies (external functions assumed)
 | Function | Used for |
 |----------|----------|
-| `orders.get(orderId) → { id, status, serviceDate, subscriptionId, payerCustomerId, cookId, customerPricePaise, cookPricePaise, isTrial, isReplacement }` | charge |
-| `orders.listForReconciliation(from, to) → { id, status, serviceDate }[]` | R3 |
-| `subscriptions.get(subscriptionId) → { id, ownerCustomerId }` | payment order ownership |
+| **none from orders/subscriptions** (cycle break, docs/contracts.md): charge context passed by orders; R3 order list passed by ops job; payment ownership checked by subscriptions. `POST /payments/orders` route removed; reconciliation/payout admin routes are aliases of `/ops/jobs/:name/run` | charge, R3, payments |
 | `policy.get<T>(key, at?: BizDate)` | commission, referral, payout day |
-| `notifications.raiseAlert({ type, severity, entityType, entityId, message, details })` | discrepancies |
-| `notifications.notify(userId, { kind, title, body, data })` | refund/payout status |
-| `audit.write(tx, { actorId, actorRole, action, entity, entityId, before, after })` | admin actions |
+| `notifications.raiseAlert({ type:'financial_discrepancy', severity, entityType, entityId, message, details })` | discrepancies |
+| `notifications.notify(userId, { type, title, body, entityType?, entityId? })` | refund/payout status |
+| `audit.write({ actor, action, entityType, entityId, before, after }, tx)` | admin actions |
 | `clock.now()`, `db.tx(fn)` (core) | time, transactions |
 | `events.emit('payment.captured' \| 'payment.failed', {...})` (core in-process bus) | subscriptions activation |
 
 ## 7. Events / notifications / alerts emitted
 | Event / alert | When | Payload |
 |---------------|------|---------|
-| event `payment.captured` / `payment.failed` | after commit of webhook handling | `{ paymentId, subscriptionId, customerId, amountPaise }` |
+| event `payment.captured` / `payment.failed` | after commit of webhook handling | `{ paymentId, gatewayPaymentId, customerId, subscriptionId, periodId, amountPaise }` (+`reason` on failed) |
 | event `meal.charged` | after charge commit | `{ orderId, txnId }` |
 | alert `financial_discrepancy` (severity high) | recon run with ≥1 discrepancy (one alert per run); INSUFFICIENT_BALANCE on charge; webhook amount mismatch | `{ runId?, invariants[], count }` |
 | notify customer | refund approved/rejected/processed/failed; credit posted | |
@@ -285,7 +288,7 @@ Idempotency keys: `payment:{gatewayPaymentId}`, `charge:{orderId}`, `refund:{ref
 - LED-AC-1 Given any transaction whose entries do not sum to 0, When committed, Then the DB rejects it and nothing persists.
 - LED-AC-2 Given a ledger row, When any UPDATE/DELETE/TRUNCATE runs, Then it fails with LEDGER_IMMUTABLE.
 - LED-AC-3 Given a verified captured webhook for ₹3,000, Then `gateway:clearing` +300000 and payer prepaid normal balance +300000; replaying the webhook changes nothing.
-- LED-AC-4 Given an order not in DELIVERED, When `chargeDeliveredMeal`, Then ORDER_NOT_DELIVERED and no entries exist for that order.
+- LED-AC-4 Given an order not in DELIVERED (transition rolled back or never reached), Then no `meal_charge` exists for that order and recon R3 reports any violation.
 - LED-AC-5 Given a DELIVERED order price 12000, commission 15%, Then entries: prepaid +12000, cook payable −10200, commission −1800; second call returns same txnId.
 - LED-AC-6 Given a trial order, Then trial_expense +cookPrice, cook payable −cookPrice, no customer entry.
 - LED-AC-7 Given replacement cookPrice 13000 vs customerPrice 12000, Then prepaid +12000, subsidy +1000, payable −11050, commission −1950.

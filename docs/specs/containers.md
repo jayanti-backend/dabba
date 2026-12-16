@@ -36,7 +36,7 @@ CREATE TABLE container_movements (
   cook_id uuid NOT NULL REFERENCES cooks(id),
   customer_id uuid REFERENCES users(id),
   rider_id uuid REFERENCES riders(id),
-  order_id uuid REFERENCES orders(id),
+  order_id uuid REFERENCES meal_orders(id),
   holder text CHECK (holder IN ('customer','rider')),          -- for written_off/adjustment only
   quantity integer NOT NULL CHECK (quantity <> 0 AND abs(quantity) <= 50),
   occurred_at timestamptz NOT NULL,                             -- effective time (delivery skew-corrected)
@@ -113,8 +113,8 @@ export function resolveMissingCase(caseId: string, action: 'write_off'|'close', 
 | Function | Used for |
 |---|---|
 | `cooks.getKitchenPickupInfo(cookIds)` | kitchen name in views |
-| `identity.getDisplayNames(userIds)` → `{id, firstName}[]` | customer first name for cook/admin views |
-| `notifications.raiseAlert`, `notifications.resolveAlert`, `notifications.notify` | missing alerts, customer reminder |
+| `identity.getCookSafeCustomerViews(userIds)` (cook views) / `identity.getUsers(userIds)` (admin views) — was `getDisplayNames` | customer first name |
+| `notifications.raiseAlert` (type `missing_containers`; `rider_negative` → `missing_containers` + `details.subtype`), `notifications.resolveByDedupeKey(key, null, 'auto', tx)`, `notifications.notify` | missing alerts, customer reminder |
 | `policy.get('container.missing_after_days')`, `policy.get('container.per_meal_default')`, `audit.write`, `clock.now()` | core |
 Called by: `delivery` (recordMovement inside sync tx), `ops` (detectMissing job, missingSummary).
 

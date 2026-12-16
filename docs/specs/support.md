@@ -127,7 +127,8 @@ type Party = 'kitchen'|'rider'|'platform'|'customer'|'undetermined';
 export const support = {
   rate(i: { orderId: string; userId: string; stars: 1|2|3|4|5; comment?: string }): Promise<Rating>,
   getCookRatingStats(cookId: string): Promise<{ count: number; sum: number; average: number|null; bayesian: number }>,
-  getCookRatingStatsBulk(cookIds: string[]): Promise<Record<string, { count: number; bayesian: number }>>,
+  getCookRatingStatsBulk(cookIds: string[], tx?: Tx): Promise<Map<string, { count: number; sum: number }>>,  // raw; discovery applies Bayesian (was {count,bayesian})
+  listComplaints(f: { status?: ComplaintStatus[]; customerId?: string; cookId?: string; from?: string; to?: string; cursor?: string }): Promise<{ items: ComplaintView[]; nextCursor: string|null }>, // ops
   fileComplaint(i: { orderId: string; userId: string; type: ComplaintType; description: string; evidence?: EvidenceInput[] }): Promise<ComplaintView>,
   attribute(order: OrderInfo, timeline: DeliveryTimeline, type: ComplaintType, policy: AttributionPolicy):
     { party: Party; substantiated: boolean; explanation: Explanation },            // pure, no I/O
@@ -144,15 +145,15 @@ export const support = {
 ### Dependencies (external functions assumed)
 | Function | Used for |
 |----------|----------|
-| `orders.get(orderId) → { id, status, serviceDate, cookId, seatUserId, payerCustomerId, customerPricePaise, reallocatedAt?, deliveredAt? }` | eligibility, price, payer |
+| `orders.getOrder(orderId) → OrderView` (mapping: serviceDate→`deliveryDate`, seatUserId→`memberUserId`, payerCustomerId→`payerUserId`, customerPricePaise→`billedPricePaise`, reallocated ⇔ `cookId !== originalCookId`, `deliveredAt`). Support must NOT call fulfilment (cycle) | eligibility, price, payer |
 | `delivery.getTimeline(orderId) → DeliveryTimeline` (fields in §3) | attribution |
 | `ledger.postCustomerCredit({ customerId, amountPaise, kind:'compensation', chargeTo, idempotencyKey, memo, refs:{orderId, complaintId} }, tx)` | compensation |
 | `ledger.moveCost({ from, to, amountPaise, idempotencyKey, memo, refs, createdBy }, tx)` | re-attribution |
 | `ledger.reverse(txnId, { reason, actorId }, tx)`, `ledger.customerBalances(customerId)` | override to customer |
 | `policy.get<T>(key, at?)` | Q8/Q9/Q20 keys, SQ keys |
-| `notifications.raiseAlert({ type, severity, entityType, entityId, message, details })` | allergen, review queue |
-| `notifications.notify(userId, {...})` | customer/cook updates |
-| `audit.write(tx, {...})`, `db.tx`, `clock.now()` (core) | audit, time |
+| `notifications.raiseAlert({ type, severity, entityType, entityId, message, details })` (types `allergen_breach`, `complaint` + `details.subtype`) | allergen, review queue |
+| `notifications.notify(userId, { type, title, body, entityType?, entityId? })` | customer/cook updates |
+| `audit.write(entry, tx)`, `db.tx`, `clock.now()` (core) | audit, time |
 
 ## 7. Events / notifications / alerts emitted
 | Item | When | Details |

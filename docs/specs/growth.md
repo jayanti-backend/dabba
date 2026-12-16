@@ -26,7 +26,7 @@ Free-trial eligibility with abuse prevention (pilot: one person took 4 trials, T
 | GRO-BR-4 | All keys stored as HMAC-SHA256 with server secret `GROWTH_HASH_PEPPER` — no raw PII in growth tables. | NFR-03 |
 | GRO-BR-5 | A trial claim is consumed at claim time; skipped/unfulfilled trial meals don't restore it. Ops may void (keys freed) — GRO-Q2. | Q7 |
 | GRO-BR-6 | Trial is blocked if user already has any prior subscription (paid or trial). | Q7 |
-| GRO-BR-7 | Referral apply: code exists, not own, referee has no referral yet, `subscriptions.hasPriorPaidSubscription(referee)=false`, within `referral.apply_window_days` of signup (default null = no limit, GRO-Q3). | Q6 |
+| GRO-BR-7 | Referral apply: code exists, not own, referee has no referral yet, `growth_customer_facts.first_paid_subscription_at IS NULL` for referee, within `referral.apply_window_days` of signup (default null = no limit, GRO-Q3). | Q6 |
 | GRO-BR-8 | Self-referral guard: if referee and referrer share any identity key (GRO-BR-1 key set) → referral REJECTED (`SELF_REFERRAL`) at qualification. | Q6, Q7 |
 | GRO-BR-9 | Qualification: first `order.delivered` with `funding='prepaid'` whose payer = referee (trial deliveries don't qualify). Exactly once per referral (conditional UPDATE `status='PENDING'`). | Q6 |
 | GRO-BR-10 | Amounts: `referral.referrer_reward_paise`, `referral.referee_reward_paise` (default 0) read at qualification time and snapshotted on the reward row. Cap: `referral.referrer_max_rewards` (default null = uncapped; Q6 caps open). Over cap → row with amount 0, reason `CAP_REACHED`. | Q6 |
@@ -68,6 +68,11 @@ CREATE TABLE referral_rewards (
   created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (referral_id, role),
   CHECK ((amount_paise > 0) = (ledger_txn_id IS NOT NULL) OR status = 'REVERSED'));
 CREATE INDEX ON referral_rewards (beneficiary_user_id, created_at);
+
+-- projection fed by subscriptions events (replaces calls to subscriptions; docs/contracts.md cycle break)
+CREATE TABLE growth_customer_facts (
+  user_id uuid PRIMARY KEY, first_subscription_at timestamptz, first_paid_subscription_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now());
 ```
 
 ## 5. API
@@ -96,20 +101,26 @@ export function attachTrialSubscription(trialId: string, subscriptionId: string,
 export function voidTrial(trialId: string, actor: { id: string; reason: string }): Promise<void>;
 export function getOrCreateReferralCode(userId: string): Promise<string>;
 export function applyReferralCode(refereeUserId: string, code: string): Promise<{ referralId: string }>;
-/** events.on('order.delivered'). Idempotent per order. */
-export function onOrderDelivered(e: { orderId: string; payerUserId: string; funding: 'prepaid'|'trial'; deliveredAt: string }): Promise<void>;
+/** after_commit handler of 'order.delivered'. Idempotent per order. */
+export function onOrderDelivered(e: { orderId: string; payerUserId: string; cookId: string; deliveryDate: string;
+  funding: 'prepaid'|'trial'; deliveredAt: string; chargeTxnId: string }, tx: Tx): Promise<void>;
+/** in_tx handlers → upsert growth_customer_facts (GRO-BR-6/7 read this, not subscriptions). */
+export function onSubscriptionCreated(e: { subscriptionId: string; ownerUserId: string; cookId: string; kind: 'paid'|'trial' }, tx: Tx): Promise<void>;
+export function onSubscriptionActivated(e: { subscriptionId: string; ownerUserId: string; cookId: string; kind: 'paid'|'trial'; periodId: string }, tx: Tx): Promise<void>;
 export function listRewards(userId: string, page?: number): Promise<RewardView[]>;
+export function getCustomerGrowthSummary(userId: string): Promise<{ trial: { id: string; status: 'ACTIVE'|'VOID'; createdAt: string }|null;
+  referral: { code: string|null; asReferee: { status: string }|null; referredCount: number; rewardsPaise: number } }>;   // ops customer 360
 ```
 
 ### 6.1 Dependencies
 | Function | Purpose |
 |---|---|
-| `identity.getUser(userId)` → `{phoneVerified, createdAt}`; `identity.getPhoneHash(userId)`; `identity.getAddressHash(addressId)` (normalised, HMAC); `identity.getAddress(addressId)` → `{userId}`; `identity.hashDeviceFingerprint(raw)` | GRO-BR-1/4 |
+| `identity.getUser(userId)` → `{createdAt}` (phone always OTP-verified, so PHONE_UNVERIFIED never fires); `identity.getTrialIdentityKeys(userId)` → `{phone, deviceFpHashes, addressHashes}`; `identity.getAddress(addressId)` → `{userId, addressHash}`; `identity.hashDeviceFingerprint(raw)` — growth then HMACs with its pepper | GRO-BR-1/4 |
 | `ledger.hashPaymentInstrument(token)` → hash (gateway adapter) | payment key |
-| `subscriptions.hasPriorPaidSubscription(userId)`; `subscriptions.hasAnySubscription(userId)` | GRO-BR-6/7 |
-| `ledger.post(...)`, `ledger.reverse(txnId, {idempotencyKey, memo})` | rewards |
-| `notifications.notify(userId, msg)`; `notifications.raiseAlert(...)` | §7 |
-| `policy.get(key, at)` + `policy.version(key)`, `audit.write`, `clock.now`, `events.on` | — |
+| events `subscription.created` / `subscription.activated` → `growth_customer_facts` (**no calls to subscriptions**; cycle break) | GRO-BR-6/7 |
+| `ledger.post(...)`, `ledger.reverse(txnId, {reason, actorId}, tx)` (key derived `reversal:{txnId}`) | rewards |
+| `notifications.notify(userId, {type, title, body, entityType?, entityId?}, tx?)`; `notifications.raiseAlert(...)` | §7 |
+| `policy.get(key, at)` + `policy.getVersioned(key, at)` → `{value, version}`, `audit.write(entry, tx)`, `clock.now`, `events.on` | — |
 
 ## 7. Events / notifications / alerts emitted
 | Message | When | To |

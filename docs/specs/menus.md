@@ -136,6 +136,9 @@ findCompatiblePlans(cookIds: string[], people: Array<{ diet: DietaryTag; allerge
   : Promise<Map<string, Plan[]>>    // cookId -> active plans compatible with ALL given people, sorted by price asc
 getMealForDate(cookId: string, date: string, variant: DietaryTag, tx?: Tx): Promise<MealForDate|null>
 getPublishedMenu(cookId: string, weekStart: string, tx?: Tx): Promise<WeeklyMenu|null>
+checkMealCompatibility(cookId: string, date: string, person: { diet: DietaryTag; allergens: Allergen[] }, tx?: Tx)
+  : Promise<{ compatible: boolean; reasons: Array<'NO_MENU'|'DIET_MISMATCH'|'ALLERGEN'> }>   // orders, fulfilment
+// Plan = { id, cookId, name, dietaryTag, excludesAllergens, mealSlot, lengthWorkingDays, pricePerMealPaise, status } (docs/contracts.md)
 ```
 
 ## 7. Events / notifications / alerts emitted

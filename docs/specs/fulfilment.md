@@ -92,28 +92,33 @@ Cook unavailability itself is declared in the cooks module (`/cook/unavailabilit
 ```ts
 export interface RunSummary { runId: string; cookId: string; date: string; affected: number; reallocated: number; unfulfilled: number; optedOut: number; status: 'RUNNING'|'COMPLETED'|'FAILED' }
 export interface Candidate { cookId: string; score: number; remaining: number; cookPricePaise: number }
-/** Handler for event cook.unavailable. Idempotent per (unavailabilityId, date). */
-export function onCookUnavailable(e: { unavailabilityId: string; cookId: string; dateFrom: string; dateTo: string; declaredBy: string }): Promise<RunSummary[]>;
+/** after_commit handler of cooks `cook.unavailability_declared` (was onCookUnavailable / 'cook.unavailable'). Idempotent per (unavailabilityId, date). */
+export function onUnavailabilityDeclared(e: { cookId: string; unavailabilityId: string; startDate: string; endDate: string;
+  isShortNotice: boolean; declaredRole: 'cook'|'admin'; declaredBy: string }, tx: Tx): Promise<RunSummary[]>;
+/** after_commit handler of `cook.suspended`. */
+export function onCookSuspended(e: { cookId: string; actorId: string; reason: string }, tx: Tx): Promise<RunSummary[]>;
+/** after_commit handler of orders `order.reallocation_requested` (replaces requestReallocation; cycle break). */
+export function onReallocationRequested(e: { orderIds: string[]; cookId: string; date: string; trigger: Trigger }, tx: Tx): Promise<RunSummary>;
 export function reallocateCookDate(input: { cookId: string; date: string; trigger: Trigger; orderIds?: string[]; actorId?: string }): Promise<RunSummary>;
-/** Called by orders; enqueues and runs after the caller's tx commits. */
-export function requestReallocation(input: { orderIds: string[]; cookId: string; date: string; trigger: Trigger }, tx?: Tx): Promise<void>;
 export function findCandidates(orderId: string, tx?: Tx): Promise<{ eligible: Candidate[]; filtered: Array<{ cookId: string; reasons: string[] }> }>;
-export function manualAssign(orderId: string, cookId: string, actor: { id: string; reason: string }): Promise<OrderView>;
-export function getReallocationForOrder(orderId: string): Promise<{ fromCookId: string; toCookId: string|null; billedPricePaise: number; cookPricePaise: number|null; subsidyPaise: number|null }|null>; // ledger/support
+export function manualAssign(orderId: string, cookId: string, actor: Actor, reason: string): Promise<OrderView>;
+export function listRuns(f: { date: string; cookId?: string; status?: RunSummary['status'][] }): Promise<RunSummary[]>;   // ops
+export function getReallocationForOrder(orderId: string): Promise<{ fromCookId: string; toCookId: string|null; billedPricePaise: number; cookPricePaise: number|null; subsidyPaise: number|null }|null>; // ops/admin only — ledger & support must NOT call (cycle)
 ```
 
 ### 6.1 Dependencies
 | Function | Purpose |
 |---|---|
-| `cooks.getCook(id)` → `{status, verified}`; `cooks.isAvailable(id, date)`; `cooks.servesAddress(id, addressId)`; `cooks.listServingCooks({addressId, date})` → ids (active+verified pre-filter) | FUL-BR-1 |
-| `menus.checkCompatibility(cookId, date, {diet, allergens})`; `menus.getMealPrice(cookId, date)` → paise \| null | filters, price |
-| `capacity.reserve(cookId, date, n, tx)` → bool; `capacity.release(cookId, date, n, tx)`; `capacity.getRemaining(cookId, date)` | FUL-04 |
-| `discovery.rankCooks({cookIds, addressId, date})` → `[{cookId, score}]` | FUL-BR-2 |
+| `cooks.getCook(id)` (`status==='verified'`); `cooks.isAvailableOn(id, date)`; `cooks.servesLocation(id, point)` (point via `identity.getAddress`) | FUL-BR-1 |
+| `menus.checkMealCompatibility(cookId, date, {diet, allergens})`; price = `RankedCook.compatiblePlans[0].pricePerMealPaise` (was `menus.getMealPrice`) | filters, price |
+| `capacity.reassign({refType, refId: seatId, date, toCookId}, tx)` (throws CAPACITY_EXHAUSTED/COOK_UNAVAILABLE → next candidate); `capacity.getHeadroom` | FUL-04 |
+| `discovery.findReplacementCandidates({date, point, people, qty, excludeCookIds})` → `RankedCook[]` (was `rankCooks`; also replaces `cooks.listServingCooks`) | FUL-BR-2 |
+| `support.getReliabilitySignals(cookId, from, to)` (optional) | ranking |
 | `orders.generateOrders(date, {cookId})`, `listOrdersForCookDate`, `beginReallocation`, `completeReallocation`, `getOrder` | lifecycle |
 | `subscriptions.getSubscriptionSummary(id)`, `subscriptions.workingDays(from,to)`, `subscriptions.getCutoffs(date)` | opt-out, dates |
-| `notifications.notify(userId, msg, tx)`; `notifications.raiseAlert({severity, type, entity, entityId, message, dedupeKey}, tx)` | FUL-05/06 |
+| `notifications.notify(userId, {type, title, body, entityType?, entityId?}, tx)`; `notifications.raiseAlert({severity, type, entityType, entityId, message, dedupeKey}, tx)` | FUL-05/06 |
 | `ledger.chargeDeliveredMeal` (indirect, via orders) books `cook_price − billed` to `platform:replacement_subsidy` | FUL-07 |
-| `policy.get`, `audit.write`, `clock.now`, `events.on('cook.unavailable')` | — |
+| `policy.get`, `audit.write(entry, tx)`, `clock.now`, `events.on('cook.unavailability_declared' \| 'cook.suspended' \| 'order.reallocation_requested', …, 'after_commit')` | — |
 
 ## 7. Events / notifications / alerts emitted
 | Message | When | To |

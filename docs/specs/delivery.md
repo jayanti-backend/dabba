@@ -69,7 +69,7 @@ CREATE INDEX ix_routes_date ON routes(date, status);
 CREATE TABLE delivery_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   route_id uuid NOT NULL REFERENCES routes(id), rider_id uuid NOT NULL REFERENCES riders(id),
-  order_id uuid NOT NULL REFERENCES orders(id), cook_id uuid NOT NULL, customer_id uuid NOT NULL,
+  order_id uuid NOT NULL REFERENCES meal_orders(id), cook_id uuid NOT NULL, customer_id uuid NOT NULL,
   drop_address_id uuid NOT NULL, date date NOT NULL,
   pickup_seq integer NOT NULL CHECK (pickup_seq >= 1), drop_seq integer NOT NULL CHECK (drop_seq >= 1),
   status text NOT NULL DEFAULT 'assigned' CHECK (status IN ('assigned','picked_up','delivered','failed','removed')),
@@ -91,7 +91,7 @@ CREATE UNIQUE INDEX ux_assign_active_order ON delivery_assignments(order_id) WHE
 CREATE INDEX ix_assign_route ON delivery_assignments(route_id, status);
 CREATE INDEX ix_assign_date_status ON delivery_assignments(date, status);
 
-CREATE TABLE delivery_otps (order_id uuid PRIMARY KEY REFERENCES orders(id), otp_hash text NOT NULL,
+CREATE TABLE delivery_otps (order_id uuid PRIMARY KEY REFERENCES meal_orders(id), otp_hash text NOT NULL,
   failed_attempts integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
 
 CREATE TABLE delivery_proofs (
@@ -171,7 +171,7 @@ CREATE INDEX ix_sync_conflicts ON rider_sync_actions(received_at) WHERE result_s
 
 ## 6. Service interface
 ```ts
-type Actor = { id: string; role: 'customer'|'cook'|'rider'|'admin'|'system'; scopes?: string[] };
+// Actor = core Actor { id: string|null; role: Role|'system'; scopes: Scope[] } (docs/contracts.md)
 export function registerRider(userId: string, input: RegisterRiderInput): Promise<Rider>;
 export function setRiderStatus(riderId: string, status: 'active'|'suspended'|'rejected', reason: string, actor: Actor): Promise<Rider>;
 export function setAvailability(riderId: string, date: string, available: boolean, note?: string): Promise<RiderAvailability>;
@@ -180,13 +180,16 @@ export function createRoute(riderId: string, date: string, actor: Actor): Promis
 export function assignOrders(routeId: string, orderIds: string[], actor: Actor): Promise<{ assigned: string[]; failed: { orderId: string; code: string }[] }>;
 export function moveAssignment(orderId: string, toRouteId: string, reason: string, actor: Actor): Promise<Assignment>;
 export function unassignOrder(orderId: string, reason: string, actor: Actor): Promise<void>;
-export function onOrderChanged(orderId: string, change: { status: OrderStatus; cookId?: string }, tx: Tx): Promise<void>; // called by orders/fulfilment
+/** in_tx handler of orders `order.status_changed` (was onOrderChanged called directly by orders/fulfilment; cycle break). */
+export function onOrderStatusChanged(e: { orderId: string; from: OrderStatus|null; to: OrderStatus; cookId: string;
+  previousCookId?: string; deliveryDate: string; version: number }, tx: Tx): Promise<void>;
 export function getRouteSnapshot(riderUserId: string, date: string): Promise<RouteSnapshot>;
 export function sync(riderUserId: string, req: SyncRequest, receivedAt: Date): Promise<SyncResponse>;
 export function getTimeline(orderId: string): Promise<DeliveryTimeline | null>;
 export function findDelayed(date: string, now: Date): Promise<{ pickups: DelayItem[]; deliveries: DelayItem[] }>;
 export function listUnassignedOrders(date: string): Promise<OrderSummary[]>;
 export function progress(date: string): Promise<{ assigned: number; pickedUp: number; delivered: number; failed: number; unassigned: number; ridersActive: number }>;
+export function listRiders(f: { status?: RiderStatus[]; date: string }): Promise<Array<{ rider: Rider; available: boolean; route: Route|null; lastSyncAt: string|null; pendingStops: number }>>; // ops
 export function riderIsAssignedToOrder(riderUserId: string, orderId: string, date: string): Promise<boolean>;
 // DeliveryTimeline = { orderId, riderId, readyAt, readyInferred, pickupWindowStart, pickupWindowEnd, pickedAt, pickedReceivedAt,
 //   deliveredAt, deliveredReceivedAt, promisedStart, promisedEnd, failedAt, failReason, flags: string[], packageIssues: PackageIssue[] }
@@ -195,13 +198,14 @@ export function riderIsAssignedToOrder(riderUserId: string, orderId: string, dat
 | Function | Used for |
 |---|---|
 | `orders.getDeliveryDetails(orderIds: string[], tx?)` → `{orderId, date, status, cookId, customerId, addressId, address, recipientFirstName, mealLabel, slot:{start,end}, readyAt}[]` | assign, snapshot, timeline |
-| `orders.transition(orderId, to, actor, tx, meta?)` | READY(inferred)/PICKED_UP/DELIVERED/DELIVERY_FAILED |
-| `orders.listForDate(date, {statuses})` | unassigned list |
-| `orders.assertCustomerOwns(orderId, customerUserId)` | OTP endpoint |
-| `cooks.getKitchenPickupInfo(cookIds: string[])` → `{cookId, kitchenName, address, lat, lng}[]` | pickup stops |
-| `identity.assertAddressOwner(addressId, userId)` | profile endpoint |
+| `orders.transition(orderId, to, actor, {expectedVersion?, reason?, at?, data?: {inferred?, failReason?}}, tx)` | READY(inferred)/PICKED_UP/DELIVERED/DELIVERY_FAILED |
+| `orders.listForDate(date, {statuses?, cursor?})` | unassigned list |
+| `orders.getOrder(orderId)` → check `payerUserId`/`memberUserId` (was `assertCustomerOwns`) | OTP endpoint |
+| `cooks.getKitchenPickupInfo(cookIds: string[])` → `{cookId, kitchenName, line1, locality, pincode, lat, lng}[]` | pickup stops |
+| `identity.assertAddressUsable(addressId, userId)` (was `assertAddressOwner`); effective proof = `address_delivery_profiles.proof_type ?? Address.proofType` | profile endpoint |
 | `containers.recordMovement(input, tx)` | box movements |
-| `notifications.raiseAlert(input, tx?)`, `notifications.resolveAlert(dedupeKey, actor, note)`, `notifications.notify(userId, msg, tx?)` | alerts, OTP to customer |
+| `notifications.raiseAlert({type, severity, entityType, entityId, message, details?, dedupeKey?}, tx?)` (type/severity per notifications.md §3 mapping, original name in `details.subtype`), `notifications.resolveByDedupeKey(dedupeKey, actorId|null, note?, tx?)`, `notifications.notify(userId, {type, title, body, entityType?, entityId?}, tx?)` | alerts, OTP to customer |
+| event `order.status_changed` (in_tx) → `onOrderStatusChanged` | reassignment/cancel handling |
 | `policy.get(key, at?)`, `audit.write(entry, tx)`, `clock.now()`, `storage.putObject(key, bytes)` | core |
 
 ## 7. Events / notifications / alerts emitted

@@ -149,7 +149,11 @@ onCookReinstated(e: { cookId: string }, tx: Tx): Promise<void>
 ```
 Block handlers materialise rows for the range (with default max) and set `blocked=true, block_source, block_ref`; unblock clears only rows whose `block_ref` matches.
 
-Reallocation pattern (fulfilment, one tx): `reserve({cookId: B, date, qty, refType:'order', refId: orderId})` → on success `release({refType: original.refType, refId: original.refId, date, reason:'reallocated'})`.
+```ts
+reassign(i: { refType: CapacityRefType; refId: string; date: string; toCookId: string }, tx: Tx): Promise<Reservation>
+  // one SAVEPOINT: release held ref (reason 'reallocated') + reserve same ref at toCookId; on error old hold intact. NOT_FOUND if not held.
+```
+Ref rule (docs/contracts.md): seat-day hold = `{refType:'subscription_seat'|'trial', refId: seatId, date, qty:1}`; the ref is kept for life (subscription → order owns it after `markOrdered`). Reallocation (fulfilment) = `reassign({…, toCookId: B})` — was reserve(order ref) + release(original).
 
 ## 7. Events / notifications / alerts emitted
 | Event / alert | Trigger | Consumers |
@@ -181,7 +185,7 @@ Reallocation pattern (fulfilment, one tx): `reserve({cookId: B, date, qty, refTy
 |---------------------|------|
 | /cooks/me/capacity* | role cook; cook resolved from `req.user.id` |
 | /admin/capacity* | admin any scope; read-only |
-| `reserve*`/`release*` | service-only; callers: subscriptions, growth (trial), fulfilment. Ownership checks are the caller's job |
+| `reserve*`/`release*` | service-only; callers: subscriptions (incl. trial), orders (release), fulfilment (`reassign`). Ownership checks are the caller's job |
 
 ## 11. Edge cases
 - Last slot raced by a new subscription and a reallocation: exactly one wins; loser gets CAPACITY_EXHAUSTED and (fulfilment) tries next candidate.

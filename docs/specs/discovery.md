@@ -55,7 +55,7 @@ No owned tables. Read models (all via services):
 | unavailability | `cooks.getUnavailableOn` |
 | compatible plans, menus | `menus.findCompatiblePlans`, `menus.getPublishedMenu` |
 | headroom | `capacity.getHeadroom` |
-| rating stats `{count, sum}` | `support.getCookRatingStats(cookIds)` (**required from support**) |
+| rating stats `{count, sum}` | `support.getCookRatingStatsBulk(cookIds)` → `Map<cookId,{count,sum}>` (docs/contracts.md) |
 | reliability `{assigned, fulfilled}` | `orders.getCookReliabilityStats(cookIds, sinceDate)` (**required from orders**; adds discovery→orders dependency, NQ-D4) |
 | address / dietary profile | `identity.assertAddressUsable`, `identity.getDietaryProfile` |
 Performance budget: one batched call per service per request (no N+1); p95 ≤ 300 ms for 100 serving cooks (NFR-06). Optional 60 s in-process cache of rating/reliability stats.
