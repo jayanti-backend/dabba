@@ -26,5 +26,35 @@ Status: OPEN unless noted. Every placeholder default lives in the `policies` tab
 | Q20 | Fair allocation weights and new-cook boost duration | T15 | Score = 0.35 rating(Bayesian, prior 4.0, m=10) + 0.25 reliability + 0.2 proximity + 0.1 headroom + 0.1 new-cook boost (first 30 days or < 20 ratings). | Cook satisfaction | Aniruddha |
 | Q21 | Can riders/cooks/customers be the same person? Multi-city at launch? | — | One role per account; single city (Pune assumed? unknown) with city field. | Data model | Aniruddha |
 
+## Finance & support (from docs/specs/ledger.md, support.md)
+
+| ID | Question | Placeholder default |
+|----|----------|---------------------|
+| LQ-1 | Replacement orders: commission on replacement cook's price or customer's original? Cheaper replacement → platform gain? | Cook's own price; difference to platform |
+| LQ-2 | Commission on trial meals? | None |
+| LQ-3 | Meal paid from prepaid first, then credit? Can credit pay meals? | Prepaid first, then credit |
+| LQ-4 | Payout run day / period end? | `payout.run_weekday=TUE`, `payout.period_end_weekday=SUN` |
+| LQ-5 | Cook negative payable after kitchen-fault costs? | Carry forward, no cap |
+| LQ-6 | Refund limits; two-approver threshold? | ₹1L cap, one approver |
+| SQ-1 | Rating window; editable? | 7 days; not editable |
+| SQ-2 | Complaint window, attribution grace, short-notice reallocation? | 24 h, 10 min, 2 h before pickup slot |
+| SQ-3 | Compensation for "missing" when never charged? | 0 |
+| SQ-4 | Compensation for `quality` / `other`? | 0% |
+| SQ-5 | Ops goodwill override of amount? Cook dispute? | No; cook read-only |
+| SQ-6 | Stacking cap; repeat kitchen-fault alert threshold? | Highest % only; 3 faults / 7 days |
+
+Policy key names: Q8 → `compensation.<type>_pct`; Q20 → `ranking.rating_prior_c`, `ranking.rating_prior_m`, `ranking.weights.*`.
+
+## DevOps (from docs/specs/devops.md §11)
+
+| ID | Question | Placeholder default |
+|----|----------|---------------------|
+| DQ1 | Hosting provider + secret manager? | Provider-agnostic Docker images; env-injected secrets |
+| DQ2 | Uptime/paging tool; on-call among 3-person ops team? | Ops alerts table + log-based alerts |
+| DQ3 | RPO ≤ 5 min / RTO ≤ 2 h acceptable to finance? | Assumed yes |
+| DQ4 | Deploy freeze during lunch window 10:00–14:00 IST? | Freeze assumed |
+| DQ5 | PgBouncer in prod? (transaction mode breaks session advisory locks) | Jobs/migrations use `DATABASE_DIRECT_URL` |
+| DQ6 | Log retention, PII/data-residency (DPDP Act)? | 30 days, India region, PII redacted |
+
 ## Answered
 _None yet._

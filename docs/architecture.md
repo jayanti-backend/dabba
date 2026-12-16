@@ -30,6 +30,8 @@ Accounts: `customer:{id}:prepaid` (liability), `customer:{id}:credit` (liability
 
 **ADR-13 Fair ranking.** Bayesian average rating `(C·m + Σr)/(m + n)` with prior C=4.0, m=10 + reliability (fulfilled/assigned, prior 0.95) + proximity + headroom + new-cook boost. Weights in policy (Q20). Used for discovery ordering and replacement selection. Hard filters (allergen, Jain, area, capacity) never weighted.
 
+**ADR-14 DevOps baseline.** Env config validated with zod at boot (fail fast, no default secrets in prod). Forward-only SQL migrations with checksum + advisory lock, run as release step. Multi-stage non-root Docker images (API + nginx SPAs), docker-compose for full local stack with Postgres. GitHub Actions: typecheck, lint, tests (PGlite + real Postgres service), build, audit, secret scan, image build; staging on main, manual prod gate. Jobs guarded by Postgres advisory lock (single run across replicas). pino JSON logs with PII redaction, `/healthz` + `/readyz`. Spec: `docs/specs/devops.md`.
+
 ## Stack
 
 - Node 24, pnpm workspaces, TypeScript strict.
@@ -52,7 +54,7 @@ Accounts: `customer:{id}:prepaid` (liability), `customer:{id}:credit` (liability
 | `fulfilment` | unavailability impact, replacement search & allocation, escalation | orders, capacity, discovery, notifications |
 | `delivery` | riders, routes, pickups, drops, proof, offline sync (ADR-08) | orders |
 | `containers` | steel box movements, missing detection | delivery |
-| `ledger` | accounts, postings, payments (gateway adapter), charges on delivery, refunds, credits, payouts, reports, reconciliation | core |
+| `ledger` | accounts, postings, payments (gateway adapter), charges on delivery, refunds, credits, payouts, reports, reconciliation | core, orders (read-only: `get`, `listForReconciliation`) |
 | `growth` | free trial eligibility/abuse, referrals, rewards | identity, ledger |
 | `support` | ratings, complaints, attribution, compensation | orders, delivery, ledger |
 | `notifications` | inbox, ops alerts, channel adapters | core |
