@@ -22,3 +22,6 @@ Home-cooked meal subscription platform: customer, cook, rider, admin apps + one 
 ## Conventions
 - Paths contain a trailing space in the repo folder name — quote them.
 - Commit per task: `<type>(<module>): <summary> [T-ID]`. Review fixes in separate commits.
+- Node/pnpm not on default PATH in agent shells: prefix commands with `export PATH="$HOME/.nvm/versions/node/v24.13.0/bin:$PATH";`
+- Real-Postgres tests: `TEST_PG_URL=postgres://dabba:dabba@localhost:5432/dabba_test` (local role created for this project).
+- Contracts: `docs/contracts.md` (canonical service signatures, events, table ownership). Security: `docs/specs/security-addendum.md` overrides specs.

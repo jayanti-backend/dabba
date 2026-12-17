@@ -798,6 +798,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
     <header class="apphdr"><h3>Today · Wed 18</h3><span class="chip c-info"><svg class="i" aria-hidden="true"><use href="#i-bike"/></svg>Pickup 11:45</span></header>
     <div class="scr">
       <div class="row sb"><span><span class="big">14</span> <span class="muted">lunches</span></span><span class="chip c-acc"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>2 extra from Meera</span></div>
+      <div class="row"><button class="btn btn-s grow"><svg class="i" aria-hidden="true"><use href="#i-speaker"/></svg>Read aloud</button><button class="btn btn-s" aria-label="Language: English. Change to हिंदी"><span lang="hi">हिंदी</span></button></div>
       <div class="row wrap" role="list" aria-label="Counts by food type">
         <span role="listitem" class="chip c-ok" style="font-size:15px;padding:6px 12px"><span class="vegmark" aria-hidden="true"></span>Veg 9</span>
         <span role="listitem" class="chip c-neu" style="font-size:15px;padding:6px 12px">Jain 4</span>
@@ -848,6 +849,37 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
 </figure>
 
 <figure>
+  <div class="phone simple" role="group" aria-label="Cook: Dish editor with allergen checklist">
+    <div class="sbar" aria-hidden="true"><span>20:12</span><span>4G ▮▮▮</span></div>
+    <header class="apphdr"><button class="back" aria-label="Back to menu"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><h3>New dish</h3></header>
+    <div class="scr">
+      <div class="row"><button class="btn btn-s" style="width:96px;height:96px;flex-direction:column;gap:2px"><svg class="i i-lg" aria-hidden="true"><use href="#i-camera"/></svg>Photo</button>
+        <div class="field grow"><label for="dn">Dish name</label><input id="dn" class="input" value="Matki usal"></div></div>
+      <fieldset class="col" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">Food type</legend>
+        <div class="seg"><button aria-pressed="true"><span class="vegmark" aria-hidden="true"></span>Veg</button><button aria-pressed="false">Jain</button><button aria-pressed="false">Non-veg</button></div>
+      </fieldset>
+      <fieldset class="col" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">Is any of this inside? Tap all</legend>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <button class="btn btn-s" aria-pressed="true" style="outline:3px solid var(--danger);justify-content:flex-start"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Peanut</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Tree nut</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Milk / ghee</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Wheat</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Soy</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Sesame (til)</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Egg</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Shellfish</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start">Mustard (rai)</button>
+          <button class="btn btn-s" aria-pressed="false" style="justify-content:flex-start"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>None</button>
+        </div>
+      </fieldset>
+      <p class="cap">Customers with these allergies will not get this dish.</p>
+      <button class="btn btn-p btn-xl btn-block"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Save dish</button>
+    </div>
+  </div>
+  <figcaption><b>Dish editor · allergen checklist</b><span>/menu/dishes/:itemId? · COK-02 · COKAPP-FR-4 · fixed allergen enum</span></figcaption>
+</figure>
+
+<figure>
   <div class="phone simple" role="group" aria-label="Cook: Capacity calendar">
     <div class="sbar" aria-hidden="true"><span>20:10</span><span>4G ▮▮▮</span></div>
     <header class="apphdr"><h3>How many lunches?</h3></header>
@@ -855,7 +887,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <div class="card alt"><div class="row sb"><b>Every weekday</b><div class="stepper"><button aria-label="Decrease default">−</button><output aria-label="Default lunches">15</output><button aria-label="Increase default">+</button></div></div></div>
       <ul class="list card" style="padding:0 16px">
         <li><div class="grow"><b>Thu 19</b><br><span class="cap">12 booked</span></div><div class="stepper"><button aria-label="Decrease Thursday">−</button><output>15</output><button aria-label="Increase Thursday">+</button></div></li>
-        <li><div class="grow"><b>Fri 20</b><br><span class="cap">18 booked · full</span></div><div class="stepper"><button aria-label="Decrease Friday">−</button><output>18</output><button aria-label="Increase Friday">+</button></div></li>
+        <li><div class="grow"><b>Fri 20</b><br><span class="cap">18 booked · full</span></div><div class="stepper"><button aria-label="Decrease Friday — at booked minimum" disabled>−</button><output>18</output><button aria-label="Increase Friday">+</button></div></li>
         <li><div class="grow"><b>Mon 23</b><br><span class="cap">6 booked</span></div><div class="stepper"><button aria-label="Decrease Monday">−</button><output>10</output><button aria-label="Increase Monday">+</button></div></li>
         <li><div class="grow"><b>Wed 25</b><br><span class="cap">Holiday</span></div><span class="chip c-neu">Off</span></li>
       </ul>
@@ -1055,18 +1087,18 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <p class="cap">Pickup 11:45–12:00 · B-12, Sutarwadi</p>
       <fieldset style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Tick each lunch (4 of 6)</legend>
         <ul class="list card" style="padding:0 12px">
-          <li><input type="checkbox" id="pk1" checked style="width:28px;height:28px"><label for="pk1" class="grow"><b>Ananya</b> <span class="chip c-bad">No peanut</span></label></li>
-          <li><input type="checkbox" id="pk2" checked style="width:28px;height:28px"><label for="pk2" class="grow"><b>Kavya</b> <span class="chip c-neu">Jain</span></label></li>
-          <li><input type="checkbox" id="pk3" checked style="width:28px;height:28px"><label for="pk3" class="grow"><b>Kunal</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></label></li>
-          <li><input type="checkbox" id="pk4" checked style="width:28px;height:28px"><label for="pk4" class="grow"><b>Neha</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></label></li>
-          <li><input type="checkbox" id="pk5" style="width:28px;height:28px"><label for="pk5" class="grow"><b>Vikram</b> <span class="chip c-bad">No peanut</span></label><button class="btn btn-s" style="min-height:56px">Issue</button></li>
-          <li><input type="checkbox" id="pk6" style="width:28px;height:28px"><label for="pk6" class="grow"><b>Sameer</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></label><button class="btn btn-s" style="min-height:56px">Issue</button></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk1" checked style="width:28px;height:28px"><span><b>Ananya</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></span></label></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk2" checked style="width:28px;height:28px"><span><b>Kavya</b> <span class="chip c-neu">Jain</span></span></label></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk3" checked style="width:28px;height:28px"><span><b>Kunal</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></span></label></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk4" checked style="width:28px;height:28px"><span><b>Neha</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></span></label></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk5" style="width:28px;height:28px"><span><b>Vikram</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></span></label><button class="btn btn-s" style="min-height:56px" aria-label="Report issue for Vikram">Issue</button></li>
+          <li><label class="check-row grow"><input type="checkbox" id="pk6" style="width:28px;height:28px"><span><b>Sameer</b> <span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></span></label><button class="btn btn-s" style="min-height:56px" aria-label="Report issue for Sameer">Issue</button></li>
         </ul>
       </fieldset>
       <div class="row sb"><span class="lbl" id="bx-out">Boxes taken</span><div class="stepper" role="group" aria-labelledby="bx-out"><button aria-label="One less box">−</button><output>6</output><button aria-label="One more box">+</button></div></div>
       <div class="row sb"><span class="lbl" id="bx-ret">Empty boxes returned</span><div class="stepper" role="group" aria-labelledby="bx-ret"><button aria-label="One less">−</button><output>5</output><button aria-label="One more">+</button></div></div>
-      <button class="btn btn-p btn-xl btn-block" disabled><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Picked up</button>
-      <p class="cap">Tick all 6 or report an issue to continue.</p>
+      <button class="btn btn-p btn-xl btn-block" disabled aria-describedby="pk-hint"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Picked up</button>
+      <p class="cap" id="pk-hint">Tick all 6 or report an issue to continue.</p>
     </div>
   </div>
   <figcaption><b>Pickup checklist · containers</b><span>/pickup/:kitchenId · RID-03, RID-07 · Q15</span></figcaption>
@@ -1081,9 +1113,9 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <div class="card"><h4>Pinnacle Tower B</h4><p class="cap">Baner–Pashan Link Rd, Baner · <b>12:45–13:15</b></p></div>
       <div class="banner b-warn" style="font-size:17px;line-height:26px"><svg class="i i-lg" aria-hidden="true"><use href="#i-door"/></svg><span><b>Reception only.</b> Do not go upstairs. Hand to front desk, ground floor, left of lifts. Ask for the visitor register.</span></div>
       <ul class="list card" style="padding:0 16px">
-        <li><span class="grow"><b>Ananya</b> · 1 lunch</span><span class="chip c-bad">No peanut</span></li>
+        <li><span class="grow"><b>Ananya</b> · 1 lunch</span><span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></li>
         <li><span class="grow"><b>Neha</b> · 1 lunch</span><span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></li>
-        <li><span class="grow"><b>Vikram</b> · 1 lunch</span><span class="chip c-bad">No peanut</span></li>
+        <li><span class="grow"><b>Vikram</b> · 1 lunch</span><span class="chip c-ok"><span class="vegmark" aria-hidden="true"></span>Veg</span></li>
       </ul>
       <dl class="kv card"><dt>Proof needed</dt><dd>Receiver's name</dd><dt>Empty boxes to collect</dt><dd>3</dd></dl>
       <button class="btn btn-ok btn-xl btn-block"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Delivered</button>
@@ -1145,7 +1177,8 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
 <figure>
   <div class="phone simple" role="group" aria-label="Rider: Sync outbox">
     <div class="sbar" aria-hidden="true"><span>13:05</span><span>4G ▮▮▮</span></div>
-    <div class="syncbar b-conf" role="status" aria-live="assertive"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg><span>2 need attention</span></div>
+    <div class="syncbar b-conf" role="status" aria-live="polite"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg><span>2 need attention</span></div>
+    <div class="sr-only" role="alert">New: Pickup at Meera, Aundh changed on server. Delivered at Drop 2 failed — code didn't match.</div>
     <header class="apphdr"><h3>Sync</h3><button class="btn btn-p" style="min-height:56px">Send now</button></header>
     <div class="scr">
       <ul class="list col" style="gap:8px">
@@ -1234,14 +1267,14 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
     <div class="scr"><div class="card"><b>Ravi Pawar</b><span class="cap">+91 90110 •••45 · Bike MH12 •• 4471</span></div></div>
     <div class="overlay" style="align-items:center;padding:16px">
       <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="lo-h" aria-describedby="lo-d" style="border-radius:var(--r-lg)">
-        <h4 id="lo-h">3 actions not sent</h4>
-        <p id="lo-d">If you log out now, these deliveries will be lost. Go online first.</p>
+        <h4 id="lo-h">3 actions not sent yet</h4>
+        <p id="lo-d">Log out anyway? They stay saved on this phone and are sent when you log in again as Ravi.</p>
         <button class="btn btn-p btn-xl btn-block">Stay logged in</button>
-        <button class="btn btn-s btn-block" disabled>Log out</button>
+        <button class="btn btn-s btn-block">Log out anyway</button>
       </div>
     </div>
   </div>
-  <figcaption><b>Error · logout blocked (pending)</b><span>/profile · RID-06 · alertdialog</span></figcaption>
+  <figcaption><b>Warning · logout with pending actions</b><span>/profile · RID-06 · RIDAPP-BR-5/BR-10 · alertdialog · outbox kept</span></figcaption>
 </figure>
 
 </div>
@@ -1276,7 +1309,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <a href="#p-admin"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Audit log</a>
     </nav>
     <div class="dmain">
-      <div class="dtop"><h3>Today · Wed 18 Dec 2026</h3><label class="lbl" for="d-date">Date</label><select id="d-date" class="input" style="width:160px;min-height:40px"><option>Wed 18 Dec</option></select><span class="chip c-neu"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>Neha (ops)</span></div>
+      <div class="dtop"><h3>Today · Wed 18 Dec 2026</h3><label class="lbl" for="d-date">Date</label><select id="d-date" class="input" style="width:160px;min-height:40px"><option>Wed 18 Dec</option></select><span class="chip c-ok" role="status"><svg class="i" aria-hidden="true"><use href="#i-sync"/></svg>Live · updated 12:41:05</span><span class="chip c-neu"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>Neha (ops)</span></div>
       <div class="cols" style="grid-template-columns:1fr 380px;padding:16px 24px;gap:16px;flex:1;overflow:hidden">
         <div class="col" style="gap:16px">
           <div class="tiles">
@@ -1348,11 +1381,11 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
             </tbody>
           </table>
           <section class="card" aria-labelledby="cand-h">
-            <h4 id="cand-h">Candidate cooks · 2 selected orders</h4>
+            <h4 id="cand-h">Candidates for Hetal P. · Jain · No peanut · Aundh</h4>
             <ul class="list" style="font-size:13.5px">
-              <li><span class="grow"><b>Kusum Shah</b> · Aundh · 2.1 km<br><span class="cap">★ 4.6 · reliability 97% · 3 seats left · Jain ✓ · peanut-free ✓</span></span><span class="chip c-ok">Score 0.82</span><button class="btn btn-p" style="min-height:36px;padding:4px 10px">Assign</button></li>
-              <li><span class="grow"><b>Rekha Oswal</b> · Bavdhan · 4.8 km<br><span class="cap">★ 4.8 · 1 seat left · Jain ✓ · peanut ✗</span></span><span class="chip c-warn">Partial</span><button class="btn btn-s" style="min-height:36px;padding:4px 10px">Assign 1</button></li>
-              <li><span class="grow muted"><b>Sunita K.</b> · full (18/18)</span><span class="chip c-neu">No seats</span></li>
+              <li><span class="grow"><b>Kusum Shah</b> · Aundh · 2.1 km<br><span class="cap">rating 0.30 · reliability 0.25 · distance 0.15 · headroom 0.12 = 0.82 · Jain ✓ · peanut-free ✓</span></span><span class="chip c-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Score 0.82</span><button class="btn btn-p" style="min-height:36px;padding:4px 10px" aria-label="Assign Hetal P. to Kusum Shah">Assign</button></li>
+              <li aria-disabled="true"><span class="grow muted"><b>Rekha Oswal</b> · Bavdhan · 4.8 km<br><span class="cap">Blocked: Wed menu has peanut (allergen hard filter)</span></span><span class="chip c-bad"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Allergen</span><button class="btn btn-s" style="min-height:36px;padding:4px 10px" disabled aria-label="Assign Hetal P. to Rekha Oswal — blocked, allergen">Assign</button></li>
+              <li aria-disabled="true"><span class="grow muted"><b>Sunita K.</b> · Pashan · 3.0 km<br><span class="cap">Blocked: no capacity (18/18)</span></span><span class="chip c-neu"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Capacity</span><button class="btn btn-s" style="min-height:36px;padding:4px 10px" disabled aria-label="Assign Hetal P. to Sunita K. — blocked, no capacity">Assign</button></li>
             </ul>
             <div class="banner b-bad"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>Unfulfilled orders stay <b>UNFULFILLED</b>. Customers are told "You won't be charged".</span></div>
             <div class="row"><button class="btn btn-s grow">Mark unfulfilled &amp; notify</button><button class="btn btn-d grow">Escalate</button></div>
@@ -1605,6 +1638,15 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <div class="banner b-warn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span><b>Session ends in 2:00</b> — Stay signed in? (A11Y-09)</span></div>
     </div>
     <figcaption><b>Error · small screen · timeout warning</b><span>ErrorState · §6 breakpoints · A11Y-09</span></figcaption>
+  </figure>
+  <figure>
+    <div class="card" role="alertdialog" aria-modal="false" aria-labelledby="rd-h" aria-describedby="rd-d" style="width:420px;box-shadow:var(--e2)">
+      <h4 id="rd-h" class="h2">Reverse tx_9f1c?</h4>
+      <p id="rd-d">Posts a new mirrored transaction: customer_credit · Ananya R. → cook_payable · Sunita K., <b class="money">₹95.00</b>. The original stays in the ledger. Written to the audit log with your reason.</p>
+      <div class="field"><label for="rd-r">Reason (required, 5–500 characters)</label><textarea id="rd-r" class="input" rows="2" aria-invalid="true" aria-describedby="rd-e"></textarea><span id="rd-e" class="err"><svg class="i" aria-hidden="true"><use href="#i-excl"/></svg>Add a reason to continue.</span></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn btn-s">Cancel</button><button class="btn btn-d" disabled>Reverse ₹95.00</button></div>
+    </div>
+    <figcaption><b>ReasonDialog · every money / capacity / policy / attribution / verification mutation</b><span>ADMAPP-BR-1, AC-6 · FIN-09 · Dialog: focus trap, Esc closes, returns focus</span></figcaption>
   </figure>
 </div>
 </section>
