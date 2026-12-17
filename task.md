@@ -65,4 +65,4 @@ Status: `todo` · `wip` · `review` · `done` · `blocked`. Owner = agent role. 
 | T-505 | Release: demo seed, README, CLAUDE.md update, tag `v0.1.0` | T-504 | All P0 green; docs current | Orchestrator | todo |
 
 ## Phase gates (done)
-- [x] Phase 1 requirements/research · [x] Phase 2 modules/structure · [x] Phase 3 specs · [x] Phase 4 test cases · [x] Phase 5 design.html · [ ] Phase 5 security+UI review fixes · [x] Phase 6 plan.md / task.md
+- [x] Phase 1 requirements/research · [x] Phase 2 modules/structure · [x] Phase 3 specs · [x] Phase 4 test cases · [x] Phase 5 design.html · [x] Phase 5 security+UI review fixes (security-addendum.md; design.html UI-01..21 fixed) · [x] Phase 6 plan.md / task.md

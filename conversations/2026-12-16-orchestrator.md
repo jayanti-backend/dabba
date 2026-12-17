@@ -10,6 +10,13 @@
 - Later: local Postgres superuser is `coditas`; created role `dabba`/`dabba` + DBs `dabba_dev`, `dabba_test` (localhost:5432). Concurrency P0 tests run against `TEST_PG_URL=postgres://dabba:dabba@localhost:5432/dabba_test` (PGlite is single-connection, cannot prove races). Skipped when env var unset.
 - User: full autonomy, all permissions; no git remote → local commits.
 
+## Phase 5–6 + M0 (2026-12-17)
+- 3 spec agents stalled (watchdog); relaunched narrower: missing tests, notifications+ops, contracts reconciliation. Lesson: keep agent scope ≤2 modules, write files early.
+- contracts.md: 42 mismatches resolved, 9 call cycles broken via events.
+- Design security review: 1 Critical + 12 High → resolved by binding `docs/specs/security-addendum.md` (overrides specs). UI review agent running in parallel; fixes design.html directly.
+- task.md written (M0–M5, 27 tasks). T-001 done by orchestrator. Node via nvm not on agent PATH → documented in CLAUDE.md.
+- M0 launched in parallel worktrees: T-002/003 (BE core + shared + api-client), T-004 (UI kit + 4 shells), T-005 (DevOps).
+
 ## Phase 3–4
 - User request: include DevOps operations in build → ADR-14 + DevOps Lead agent writing `docs/specs/devops.md`.
 - 5 parallel agents: (identity, cooks, menus, capacity, discovery), (subscriptions, growth, orders, fulfilment), (delivery, containers, notifications, ops), (ledger, support), (4 client apps + ui-system).
