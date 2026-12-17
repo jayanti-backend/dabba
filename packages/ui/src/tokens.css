@@ -1,0 +1,88 @@
+/* Dabba design tokens — source: docs/specs/ui-system.md §3 (values identical to design.html).
+   Any new colour pair must be added to ui-system.md §3.2 and to tokens.test.ts (UI-T-01). */
+:root {
+  /* Colour */
+  --dabba-bg: #fff9f2;
+  --dabba-surface: #ffffff;
+  --dabba-surface-alt: #fbefe0;
+  --dabba-text: #2b1d14;
+  --dabba-text-muted: #6b5545;
+  --dabba-primary: #b4441b;
+  --dabba-primary-strong: #93360f;
+  --dabba-accent: #e9a23b;
+  --dabba-success: #2e6b30;
+  --dabba-success-bg: #e7f3e8;
+  --dabba-success-chip: #205c25;
+  --dabba-warning-text: #7a4e00;
+  --dabba-warning-bg: #fff1d6;
+  --dabba-danger: #b3261e;
+  --dabba-danger-text: #8c1d18;
+  --dabba-danger-bg: #fdecea;
+  --dabba-info: #1e5a8a;
+  --dabba-info-text: #1b4f78;
+  --dabba-info-bg: #e6f0f8;
+  --dabba-conflict-text: #4a3b8c;
+  --dabba-conflict-bg: #eeebfa;
+  --dabba-border: #8c7462;
+  --dabba-divider: #e3d3c1;
+  --dabba-disabled-bg: #e8ded4;
+  --dabba-disabled-text: #5e4b3d;
+  --dabba-side-bg: #3a2a1f;
+  --dabba-side-text: #fbefe0;
+  --dabba-side-group: #d9c4ae;
+  --dabba-skeleton: #f3e6d6;
+  --dabba-skeleton-hi: #fbf3e9;
+  --dabba-row-stripe: #fffcf8;
+  --dabba-scrim: rgba(43, 29, 20, 0.5);
+
+  /* Spacing */
+  --dabba-s-1: 4px;
+  --dabba-s-2: 8px;
+  --dabba-s-3: 12px;
+  --dabba-s-4: 16px;
+  --dabba-s-5: 24px;
+  --dabba-s-6: 32px;
+  --dabba-s-7: 48px;
+
+  /* Radii */
+  --dabba-r-sm: 6px;
+  --dabba-r-md: 10px;
+  --dabba-r-lg: 16px;
+  --dabba-r-pill: 999px;
+
+  /* Elevation */
+  --dabba-e-1: 0 1px 2px rgba(43, 29, 20, 0.12);
+  --dabba-e-2: 0 4px 12px rgba(43, 29, 20, 0.16);
+
+  /* Typography */
+  --dabba-font: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --dabba-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --dabba-display: 700 32px/40px var(--dabba-font);
+  --dabba-h1: 700 24px/32px var(--dabba-font);
+  --dabba-h2: 600 20px/28px var(--dabba-font);
+  --dabba-h3: 600 18px/24px var(--dabba-font);
+  --dabba-body: 400 16px/24px var(--dabba-font);
+  --dabba-body-lg: 500 18px/28px var(--dabba-font);
+  --dabba-label: 600 14px/20px var(--dabba-font);
+  --dabba-caption: 400 13px/18px var(--dabba-font);
+
+  /* Density (§3.5): standard */
+  --dabba-target: 44px;
+  --dabba-target-primary: 44px;
+  --dabba-body-size: 16px;
+  --dabba-body-line: 24px;
+  --dabba-caption-size: 13px;
+  --dabba-caption-line: 18px;
+}
+
+/* simple density: cook + rider (56 px targets, 18 px body, primary 64) */
+.simple {
+  --dabba-target: 56px;
+  --dabba-target-primary: 64px;
+  --dabba-body-size: 18px;
+  --dabba-body-line: 28px;
+  /* review fix UI-08: no 13 px captions for working info in simple density */
+  --dabba-caption-size: 16px;
+  --dabba-caption-line: 24px;
+}

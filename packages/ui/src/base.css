@@ -1,0 +1,97 @@
+/* Reset + global a11y rules (ui-system.md §5: A11Y-02, A11Y-07) */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  font: var(--dabba-body);
+  font-size: var(--dabba-body-size);
+  line-height: var(--dabba-body-line);
+  color: var(--dabba-text);
+  background: var(--dabba-bg);
+  min-height: 100vh;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+img,
+svg {
+  max-width: 100%;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: var(--dabba-primary);
+}
+
+/* A11Y-02: visible focus everywhere, 3px info ring + 2px offset */
+:focus-visible {
+  outline: 3px solid var(--dabba-info);
+  outline-offset: 2px;
+}
+/* Programmatic focus targets (h1 on route change, main) don't need a ring on mouse use */
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  background: var(--dabba-primary);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: var(--dabba-r-md);
+  z-index: 100;
+}
+.skip:focus {
+  top: 8px;
+}
+
+.money,
+.num,
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A11Y-07: respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
