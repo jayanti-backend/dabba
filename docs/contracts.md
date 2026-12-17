@@ -1,7 +1,7 @@
 # Dabba — Canonical Module Contracts
 
 If this file and a spec's §6 or Dependencies section disagree, **this file wins**. Specs were patched to match it on 2026-12-16.
-Scope: backend modules in `apps/api/src/modules/*`. Notifications and ops are summarised from the interface we were given (their specs are still being written).
+Scope: backend modules in `apps/api/src/modules/*`, plus notifications (`notifications.md`) and ops (`ops.md`).
 
 ## 1. Core (`apps/api/src/core`): types and services
 
@@ -42,6 +42,13 @@ export const policy: {
   getVersioned<T>(key: string, at?: Date|BizDate, tx?: Tx): Promise<{ value: T; version: number }>;
 };
 
+// policy admin (used by ops only; createVersion is audited in the same tx)
+//   policy.list(): Promise<PolicySummary[]> · policy.versions(key): Promise<PolicyVersion[]>
+//   policy.createVersion(key, { value, effectiveFrom?, reason, expectedVersion }, actor: Actor, tx?): Promise<PolicyVersion>   // VERSION_CONFLICT
+//   policy.schemaFor(key): ZodSchema
+// audit.query(f: { entityType?; entityId?; actorId?; from?; to?; cursor? }): Promise<{ items: AuditEntry[]; nextCursor: string|null }>
+export const locks: { withAdvisoryLock<T>(key: string, fn: () => Promise<T>): Promise<T | 'locked'> };   // ADR-14 jobs
+
 // clock: ADR-12 (injectable)
 export const clock: { now(): Date; today(): BizDate; toBizDate(d: Date): BizDate };
 
@@ -71,24 +78,34 @@ Event bus rules:
 
 Each entry lists the module's own exports (as specified in its spec §6), then the canonical changes. Where specs disagreed, the old form is given as "was …".
 
-### notifications (given interface)
+### notifications (owner spec: notifications.md §6)
 ```ts
 notify(userId: Uuid, m: { type: string; title: string; body: string; entityType?: string; entityId?: string }, tx?: Tx): Promise<void>
-raiseAlert(a: { type: string; severity: 'info'|'low'|'medium'|'high'|'critical'; entityType: string; entityId: string;
+notifyAdmins(scope: Scope, m: Parameters<typeof notify>[1], tx?: Tx): Promise<void>            // uses identity.listAdmins
+raiseAlert(a: { type: AlertType; severity: 'info'|'warning'|'critical'; entityType: string; entityId: string;
   message: string; details?: Record<string, unknown>; dedupeKey?: string }, tx?: Tx): Promise<{ alertId: Uuid; created: boolean }>
-resolveAlert(dedupeKey: string, by: { actor: Actor; note?: string }, tx?: Tx): Promise<{ resolved: boolean }>   // REQUESTED by delivery, containers
+resolveByDedupeKey(dedupeKey: string, actorId: Uuid|null, note?: string, tx?: Tx): Promise<{ resolved: boolean }>  // auto-resolve
+ackAlert(alertId, actorId, note?) · resolveAlert(alertId, actorId, note?) · assignAlert(alertId, assigneeId, actorId): Promise<Alert>
+listAlerts(f: AlertFilter): Promise<{ items: Alert[]; nextCursor: string|null }> · countOpenAlerts(scopes: Scope[]): Promise<Record<Severity, number>>
 ```
+- `AlertType` is a closed set (NTF-BR-1): `cook_unavailable`, `capacity_shortage`, `unassigned_orders`, `replacement_failed`, `delayed_pickup`, `delayed_delivery`, `failed_delivery`, `missing_containers`, `complaint`, `allergen_breach`, `financial_discrepancy`.
+- **Adopted: the mapping in notifications.md §3.** A non-canonical alert name in another spec maps to its canonical type, and the original name goes in `details.subtype` (for example `REALLOCATION_ESCALATED` becomes `replacement_failed` with `subtype` `REALLOCATION_ESCALATED`).
+- Severity mapping: `low` → `info`, `medium` → `warning`, `high` → `critical`. Specs are not rewritten: implementers apply the mapping at the call site.
+- `cook.pending_verification`, `cook.kitchen_changed` and OTP abuse are not alerts. They go to the admin inbox through `notifyAdmins('ops', …)`.
 - Was `notify(userId, {type, entity, entityId, data})` in subscriptions.
 - Was `notify(userId, {kind, title, body, data})` in ledger.
 - Was `raiseAlert({entity, …})` in orders and fulfilment. The field is now `entityType`.
-- Severity: delivery and containers used `warning`. Map it to `medium`.
+- Was `resolveAlert(dedupeKey, actor, note)` in delivery and containers. Now `resolveByDedupeKey`.
 
 ### identity
 The functions in identity §6 are unchanged. Added:
 ```ts
 hashPhone(phone: string): string                       // pure, HMAC(pepper); for seat invites (subscriptions)
 hashDeviceFingerprint(raw: string): string             // pure, sha256; equals user_devices.fp_hash (growth)
+searchUsers(f: { role?: Role; q?: string; cursor?: string; limit?: number }): Promise<{ items: User[]; nextCursor: string|null }>  // ops
+listAdmins(scope: Scope, tx?): Promise<User[]>           // notifications.notifyAdmins, ops
 ```
+- **Identity never calls notifications.** OTP abuse emits the event `identity.otp_abuse_suspected`; ops listens and calls `notifyAdmins`. This breaks the cycle notifications → identity → notifications (see §6).
 - Use `getCookSafeCustomerViews(userIds)` for any first name shown to a cook, and `getUsers(userIds)` for admin views. Was `identity.getDisplayNames` in containers.
 - Use `assertAddressUsable(addressId, ownerUserId)`. Was `identity.assertAddressOwner` in delivery.
 - Growth gets the address hash from `getAddress(id).addressHash` and phone and device keys from `getTrialIdentityKeys(userId)`. Was `getPhoneHash` and `getAddressHash` in growth.
@@ -100,6 +117,11 @@ The functions in cooks §6 are unchanged. Added:
 export interface CookPublic { id: Uuid; displayName: string; bio: string|null; cuisineTags: string[]; locality: string; verifiedAt: Iso|null }
 getKitchenPickupInfo(cookIds: Uuid[], tx?): Promise<Array<{ cookId: Uuid; kitchenName: string; line1: string; locality: string;
   pincode: string; lat: number; lng: number }>>             // delivery and containers only (kitchen line1 is private)
+// ops admin (audited, each emits the matching cook.* event):
+listCooks(f: { status?: CookStatus[]; city?: string; q?: string; cursor?: string; limit?: number }): Promise<{ items: Cook[]; nextCursor: string|null }>
+countByStatus(tx?): Promise<Record<CookStatus, number>>
+verify(cookId, actor: Actor, note?) · reject(cookId, actor, note) · suspend(cookId, actor, note) · reinstate(cookId, actor, note?): Promise<Cook>
+getStatusHistory(cookId): Promise<Array<{ from: CookStatus|null; to: CookStatus; actorId: Uuid|null; note: string|null; at: Iso }>>
 ```
 - Use `isAvailableOn(cookId, date)`. Was `cooks.isAvailable` in subscriptions, orders and fulfilment.
 - Use `servesLocation(cookId, point)`; the caller resolves the address with `identity.getAddress`. Was `cooks.servesAddress(cookId, addressId)` in subscriptions and fulfilment.
@@ -144,6 +166,8 @@ The growth §6 functions stay: `checkTrialEligibility`, `claimTrial`, `attachTri
 onOrderDelivered(e: EventPayload['order.delivered'], tx: Tx): Promise<void>        // after_commit
 onSubscriptionCreated(e: EventPayload['subscription.created'], tx: Tx): Promise<void>     // in_tx → growth_customer_facts
 onSubscriptionActivated(e: EventPayload['subscription.activated'], tx: Tx): Promise<void> // in_tx → growth_customer_facts
+getCustomerGrowthSummary(userId: Uuid): Promise<{ trial: {id, status, createdAt}|null; referral: { code: string|null;
+  asReferee: {status}|null; referredCount: number; rewardsPaise: Paise } }>                // ops customer 360
 ```
 - Growth no longer calls subscriptions. Was `subscriptions.hasAnySubscription` and `hasPriorPaidSubscription`. These broke a cycle, see §6.
 - GRO-BR-6 and GRO-BR-7 now read the growth-owned projection `growth_customer_facts(user_id PK, first_subscription_at, first_paid_subscription_at)`.
@@ -155,11 +179,13 @@ Kept from subscriptions §6: `workingDays`, `isWorkingDay`, `getCutoffs`, `onPay
 ```ts
 listPeriodsToSettle(businessDate: BizDate, tx?): Promise<Array<{ periodId: Uuid; subscriptionId: Uuid; endDate: BizDate }>>
 settlePeriod(periodId: Uuid, stats: { deliveredPaise: Paise; allTerminal: boolean }, tx: Tx): Promise<{ settled: boolean }>  // idempotent
+countActive(date: BizDate, tx?): Promise<{ subscriptions: number; seats: number }>          // ops
+listForUser(userId: Uuid, tx?): Promise<SubscriptionSummary[]>                             // ops (owner + member)
 ```
 - Was `Diet = 'veg'|'jain'|'eggetarian'|'nonveg'`. Now the shared `DietaryTag`; identity and menus own that enum.
 - Was `settleEndedPeriods(businessDate)`, which called `orders.sumDeliveredForPeriod` and `allTerminalForPeriod`. Now the settlement job (`jobs/`) calls `listPeriodsToSettle`, then `orders.getPeriodOrderStats`, then `settlePeriod`.
 - Removed `hasPriorPaidSubscription` and `hasAnySubscription`; growth uses events instead.
-- Post-generation changes: was `orders.applySeatDayChange(…)`, a direct call. Now an in_tx `seat_day.changed` event. The orders handler may throw (for example `ORDER_LOCKED`), which rolls the change back.
+- Post-generation changes: was `orders.applySeatDayChange(…)`, a direct call. Now an in_tx `seat_day.changed` event. The orders handler may throw (for example `ORDER_IN_PROGRESS`), which rolls the change back.
 - Late-skip cook compensation (Q3, SUB-Q3): was `ledger.compensateLateSkip`. Now `ledger.post({kind:'compensation', idempotencyKey:'lateskip:'+orderId, entries:[{platform:compensation_expense +a},{cook:{id}:payable −a}]})`.
 
 ### orders
@@ -168,7 +194,8 @@ Kept from orders §6: `generateOrders`, `transition`, `beginReallocation`, `comp
 // OrderView += seatId, periodId, seatLabel, deliveredAt: Iso|null, changedAt: Iso; diet: DietaryTag; allergens: Allergen[]
 transition(orderId, to: OrderStatus, actor: Actor,
   opts?: { expectedVersion?: number; reason?: string; at?: Date; data?: Record<string, unknown> }, tx?): Promise<OrderView>
-listOrdersForDate(date: BizDate, statuses?: OrderStatus[], tx?): Promise<OrderView[]>
+listForDate(date: BizDate, f?: { statuses?: OrderStatus[]; cursor?: string; limit?: number }, tx?): Promise<{ items: OrderView[]; nextCursor: string|null }>
+countByStatus(date: BizDate, tx?): Promise<Record<OrderStatus, number>>                    // ops
 getDeliveryDetails(orderIds: Uuid[], tx?): Promise<Array<{ orderId: Uuid; date: BizDate; status: OrderStatus; cookId: Uuid;
   customerId: Uuid; addressId: Uuid; address: Address; recipientFirstName: string; mealLabel: string;
   slot: { start: Iso; end: Iso }; readyAt: Iso|null }>>
@@ -180,7 +207,7 @@ onMenuDayChanged(e: EventPayload['menu.day_changed'], tx: Tx): Promise<void>    
 ```
 - Was `transition(orderId, to, actor, tx, meta?)` in delivery. Now uses the orders signature; `opts.data` carries `{inferred, failReason, …}`.
 - Was `orders.get(orderId) → {serviceDate, payerCustomerId, seatUserId, customerPricePaise, reallocatedAt, …}` in ledger and support. Now `getOrder` and `OrderView`. Mapping: `serviceDate→deliveryDate`, `payerCustomerId→payerUserId`, `seatUserId→memberUserId`, `customerPricePaise→billedPricePaise`, `isReplacement/reallocatedAt→cookId !== originalCookId`, `isTrial→funding==='trial'`.
-- Was `orders.listForDate` in delivery. Now `listOrdersForDate`.
+- Delivery and ops both use `listForDate`; the cursor parameter is the ops shape.
 - Was `orders.assertCustomerOwns` in delivery. Now `getOrder` plus a check against `payerUserId` or `memberUserId`.
 - Was `fulfilment.requestReallocation(…)`. Now orders emits `order.reallocation_requested`, after_commit.
 - `sumDeliveredForPeriod` and `allTerminalForPeriod` are replaced by `getPeriodOrderStats`. `getChargeContext` is now internal.
@@ -195,6 +222,7 @@ onUnavailabilityDeclared(e: EventPayload['cook.unavailability_declared'], tx: Tx
 onCookSuspended(e: EventPayload['cook.suspended'], tx: Tx): Promise<RunSummary[]>                         // after_commit
 onReallocationRequested(e: EventPayload['order.reallocation_requested'], tx: Tx): Promise<RunSummary>     // after_commit
 manualAssign(orderId: Uuid, cookId: Uuid, actor: Actor, reason: string): Promise<OrderView>
+listRuns(f: { date: BizDate; cookId?: Uuid; status?: RunSummary['status'][] }): Promise<RunSummary[]>   // ops
 ```
 - Was `onCookUnavailable` on event `cook.unavailable` `{dateFrom, dateTo, declaredBy}`. Now the cooks event and payload.
 - `requestReallocation` is removed and replaced by the event.
@@ -204,6 +232,8 @@ manualAssign(orderId: Uuid, cookId: Uuid, actor: Actor, reason: string): Promise
 Kept from delivery §6: rider, route, sync, `getTimeline`, `findDelayed`, `listUnassignedOrders`, `progress`, `riderIsAssignedToOrder`. Changed:
 ```ts
 onOrderStatusChanged(e: EventPayload['order.status_changed'], tx: Tx): Promise<void>     // in_tx
+listRiders(f: { status?: RiderStatus[]; date: BizDate }): Promise<Array<{ rider: Rider; available: boolean; route: Route|null;
+  lastSyncAt: Iso|null; pendingStops: number }>>                                        // ops
 ```
 - Was `onOrderChanged(orderId, change, tx)`, called directly by orders and fulfilment. Now an event handler.
 - Effective proof type is `address_delivery_profiles.proof_type ?? identity Address.proofType`. Delivery's ops profile overrides the customer's preference.
@@ -223,6 +253,8 @@ requestRefund(i: { customerId: Uuid; amountPaise: Paise; source: 'customer_reque
   requestedBy: Uuid|null; idempotencyKey?: string }, tx?): Promise<{ refundId: Uuid }>
 runReconciliation(from: BizDate, to: BizDate, orders: Array<{ orderId: Uuid; status: string }>): Promise<ReconRun>  // R3 input from ops job
 hashPaymentInstrument(token: string): string                                       // growth trial key
+pendingSummary(): Promise<{ refunds: { count: number; amountPaise: Paise }; payouts: { count: number; amountPaise: Paise } }>  // ops
+listPayments(customerId: Uuid): Promise<Payment[]>                                     // ops customer 360
 ```
 - Ledger no longer calls orders or subscriptions.
 - Was `chargeDeliveredMeal(orderId)` plus `orders.get`. Now the caller passes the charge context. A replacement subsidy applies when `cookPricePaise > billedPricePaise`.
@@ -236,7 +268,20 @@ hashPaymentInstrument(token: string): string                                    
 Kept from support §6: `rate`, `getCookRatingStats(cookId)`, `fileComplaint`, `attribute` (pure), `computeCompensation`, `overrideAttribution`, `resolve`, `reject`, `countOpenComplaints`, `getReliabilitySignals`. Changed:
 ```ts
 getCookRatingStatsBulk(cookIds: Uuid[], tx?): Promise<Map<Uuid, { count: number; sum: number }>>   // raw; discovery applies Bayesian (Q20 policy)
+listComplaints(f: { status?: ComplaintStatus[]; customerId?: Uuid; cookId?: Uuid; from?: BizDate; to?: BizDate; cursor?: string })
+  : Promise<{ items: ComplaintView[]; nextCursor: string|null }>                         // ops
 ```
+
+### ops (owner spec: ops.md §6)
+`getDashboard`, `listExceptions`, `runJob(name, params, trigger)`, `runSlaMonitor`, `runCapacityCheck`, `createPolicyVersion`, `queryAudit`. No other module calls ops.
+
+**Decision: jobs.**
+- `job_runs` (owned by ops) is the single record of job runs, and `/ops/jobs/:name/run` is the only real trigger.
+- The module-local endpoints become thin aliases of `ops.runJob`: `/admin/jobs/generate-orders`, `/admin/jobs/containers-missing`, `/admin/payouts/runs` and `/admin/reconciliation/runs`. NQ-O1 is decided as "keep as aliases".
+- The scheduler calls `runJob(…, {kind:'schedule'})`.
+- Orchestrated jobs:
+  - `settle-periods`: subscriptions `listPeriodsToSettle`, then orders `getPeriodOrderStats`, then subscriptions `settlePeriod`.
+  - `reconciliation`: orders `listForReconciliation`, then ledger `runReconciliation`.
 - Was `Record<id, {count, bayesian}>`. Discovery asked for `{count, sum}` through `getCookRatingStats(cookIds)`.
 - Support must not call fulfilment (that would be a cycle). It tells that an order was a reallocation from `OrderView.originalCookId`.
 
@@ -245,8 +290,9 @@ Only the owner reads or writes a table. A foreign key into another module's tabl
 
 | Owner | Tables |
 |---|---|
-| core | `policies`, `audit_log`, `schema_migrations`, `job_runs`, `event_failures` |
-| notifications | `notifications`, `alerts` |
+| core | `policies`, `audit_log`, `schema_migrations`, `event_failures` |
+| notifications | `notifications`, `alerts` (+ alert events/outbox per notifications.md §4) |
+| ops | `job_runs`, `open_questions` |
 | identity | `users`, `otp_challenges`, `auth_sessions`, `user_devices`, `addresses`, `dietary_profiles` |
 | cooks | `cooks`, `cook_service_pincodes`, `cook_documents`, `cook_unavailability` |
 | menus | `menu_items`, `weekly_menus`, `weekly_menu_entries`, `subscription_plans`, `plan_prices` |
@@ -305,8 +351,12 @@ No table is defined by two specs. Overlaps and naming fixes:
 | 34 | fulfilment | event `cook.unavailable {dateFrom,dateTo,declaredBy}` | `cook.unavailability_declared {startDate,endDate,declaredBy,…}` |
 | 35 | all | `audit.write(tx, e)` vs `(e, tx)`; `events.emit(tx, name, p)` | `audit.write(e, tx)`, `events.emit(name, p, tx?)` |
 | 36 | subscriptions, ledger, orders, fulfilment | `notify`/`raiseAlert` field names | Given notifications interface; `entityType` |
-| 37 | delivery, containers | `notifications.resolveAlert` | Requested addition (see the notifications section); severity `warning` → `medium` |
+| 37 | delivery, containers | `notifications.resolveAlert(dedupeKey, …)` | `resolveByDedupeKey`; alert names and severities per the notifications.md §3 mapping |
 | 38 | delivery, containers | FK `orders(id)` | `meal_orders(id)` |
+| 39 | ops | `subscriptions.settleEndedPeriods`, `ledger.runReconciliation(from,to)` | Orchestrated jobs (see the ops section) |
+| 40 | ops | NEW functions in subscriptions, orders, cooks, fulfilment, delivery, support, ledger, identity, growth | Added to the owning specs (see §2) |
+| 41 | notifications | `identity.listAdmins` (NEW) | Added; identity's alert call became an event (cycle break) |
+| 42 | ops | `policy.list/versions/createVersion/schemaFor`, `audit.query`, `locks.withAdvisoryLock` | Added to core (§1) |
 
 ## 5. Events (emitter → listeners)
 
@@ -314,6 +364,7 @@ No table is defined by two specs. Overlaps and naming fixes:
 |---|---|---|---|
 | `identity.user_created` | `{userId, role}` | identity | notifications (ac) |
 | `identity.user_blocked` / `_unblocked` | `{userId, role, reason, actorId}` | identity | subscriptions (ac, policy TBD), ops |
+| `identity.otp_abuse_suspected` | `{phoneHash, failures, windowStart}` | identity | ops (ac → `notifyAdmins('ops')`) |
 | `cook.submitted` / `cook.verified` / `cook.rejected` | `{cookId, actorId?, reason?}` | cooks | notifications (ac) |
 | `cook.suspended` / `cook.reinstated` | `{cookId, actorId, reason}` | cooks | capacity (in_tx), fulfilment (ac, suspended only) |
 | `cook.unavailability_declared` | `{cookId, unavailabilityId, startDate, endDate, isShortNotice, declaredRole, declaredBy}` | cooks | capacity (in_tx), fulfilment (ac) |
@@ -343,8 +394,9 @@ No table is defined by two specs. Overlaps and naming fixes:
 
 ## 6. Dependency graph (direct `service.ts` calls only)
 ```
-core ← everything            notifications → core
-identity      → core
+core ← everything
+identity      → core                         (never notifications; uses events)
+notifications → core, identity (listAdmins)
 cooks         → identity
 menus         → cooks
 capacity      → cooks
@@ -359,7 +411,7 @@ discovery     → identity, cooks, menus, capacity, orders, support
 fulfilment    → orders, discovery, capacity, cooks, menus, subscriptions, identity, support
 ops / jobs    → all (orchestrates settlement, reconciliation, generation, payouts)
 ```
-Topological build order: core, notifications, identity, cooks, menus, capacity, ledger, growth, subscriptions, orders, containers, delivery, support, discovery, fulfilment, ops. The graph has **no cycles**.
+Every module except identity may also call notifications. Topological build order: core, identity, notifications, cooks, menus, capacity, ledger, growth, subscriptions, orders, containers, delivery, support, discovery, fulfilment, ops. The graph has **no cycles**.
 
 **Cycles found in the specs, and how each was broken:**
 1. **orders ↔ fulfilment.** orders called `requestReallocation`, and fulfilment called `beginReallocation`/`completeReallocation`. Broken with the after_commit event `order.reallocation_requested`.
@@ -371,3 +423,4 @@ Topological build order: core, notifications, identity, cooks, menus, capacity, 
 7. **Latent cycle orders → fulfilment → discovery → orders.** Removed by #1.
 8. **Latent cycle support → fulfilment → discovery → support.** Prevented by forbidding support from calling fulfilment.
 9. **capacity ↔ cooks.** Already event-based: cooks events are consumed by capacity in_tx. This is OK.
+10. **identity ↔ notifications.** identity raised the `auth.otp_abuse` alert, and notifications needs `identity.listAdmins`. Broken with the after_commit event `identity.otp_abuse_suspected`, which ops handles.

@@ -24,7 +24,7 @@ Turns the subscription schedule (`seat_days`) into one **meal order per seat per
 | ORD-BR-1 | Generation for D runs when `now ≥ subscriptions.getCutoffs(D).changeCutoffAt` (job polls every `orders.generation_poll_minutes`, default 5) and only if `subscriptions.isWorkingDay(D)`. | Q2, Q12 |
 | ORD-BR-2 | Exactly one order per seat-day: `UNIQUE(seat_day_id)`; insert `ON CONFLICT DO NOTHING`. | — |
 | ORD-BR-3 | Order snapshots at generation: `billed_price_paise` = period locked price, `cook_price_paise` = same (original cook), `funding`, diet, allergens, notes, address. | Q16, Q7 |
-| ORD-BR-4 | Validation SCHEDULED→CONFIRMED requires `cooks.isAvailable(cookId, D)` AND `menus.checkCompatibility(cookId, D, {diet, allergens}).compatible`; else → REALLOCATING and `fulfilment.requestReallocation`. | FUL-01, T6 |
+| ORD-BR-4 | Validation SCHEDULED→CONFIRMED requires `cooks.isAvailableOn(cookId, D)` AND `menus.checkMealCompatibility(cookId, D, {diet, allergens}).compatible`; else → REALLOCATING and `fulfilment.requestReallocation`. | FUL-01, T6 |
 | ORD-BR-5 | Capacity: order holds 1 unit at `capacity_cook_id`. Released exactly once when the order enters SKIPPED, CANCELLED (from SCHEDULED/CONFIRMED/REALLOCATING), or UNFULFILLED. Retained for PREPARING+ (food made). Release happens in the same tx as the conditional status update. | ADR-03 |
 | ORD-BR-6 | Customer skip on an order allowed while status ∈ {SCHEDULED, CONFIRMED, REALLOCATING} and `now < lateSkipUntil(D)`. | Q2 |
 | ORD-BR-7 | Address change / prefs change after `changeCutoffAt` is rejected by subscriptions, **except** allergen/diet changes, which always propagate to non-terminal, pre-PICKED_UP orders, set `changed_at`, and re-run compatibility (incompatible + status CONFIRMED → REALLOCATING; PREPARING/READY → ops alert `ALLERGEN_CHANGE_AFTER_PREP`, critical). | T6 |
@@ -205,7 +205,7 @@ export function getOrder(orderId: string, tx?: Tx): Promise<OrderView|null>;
 
 ## 12. Acceptance criteria
 - ORD-AC-1 Given 3 seats × SCHEDULED seat-days for D, When `generateOrders(D)` runs twice, Then exactly 3 orders exist, CONFIRMED, and capacity allocated unchanged (no double reservation).
-- ORD-AC-2 Given cook unavailable on D, When generation runs, Then orders → REALLOCATING and `fulfilment.requestReallocation` called once with their ids.
+- ORD-AC-2 Given cook unavailable on D, When generation runs, Then orders → REALLOCATING and one `order.reallocation_requested` event emitted with their ids.
 - ORD-AC-3 Given an order PICKED_UP, When delivery transitions to DELIVERED, Then exactly one ledger charge with key `charge:order:{id}` and `order.delivered` emitted.
 - ORD-AC-4 Given orders end SKIPPED / UNFULFILLED / DELIVERY_FAILED / CANCELLED, Then no ledger charge exists for them.
 - ORD-AC-5 Given cook viewed board at T, When an order is skipped at T+1, Then board shows `changedSinceViewed=true` for it and cook receives ORDER_CHANGED.

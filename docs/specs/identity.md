@@ -174,7 +174,7 @@ listAdmins(scope: Scope, tx?: Tx): Promise<User[]>                    // notific
 |-------|---------|-----------|
 | `identity.user_created` | `{userId, role}` | growth (referral attribution), notifications (welcome) |
 | `identity.user_blocked` / `identity.user_unblocked` | `{userId, role, reason, actorId}` | ops alerts, subscriptions (policy TBD) |
-Alert: ≥ 20 failed OTP verifies for one phone in 1 h → `alerts` type `auth.otp_abuse` severity medium.
+≥ 20 failed OTP verifies for one phone in 1 h → emit `identity.otp_abuse_suspected {phoneHash, failures, windowStart}` (after_commit); ops listens and calls `notifications.notifyAdmins('ops', …)`. Identity never calls notifications (notifications → identity.listAdmins; cycle break, docs/contracts.md).
 
 ## 8. Validations
 - Phone: strip spaces/dashes; accept `[6-9]\d{9}`, `91…`, `+91…`; store E.164.

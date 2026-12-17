@@ -58,3 +58,12 @@ Policy key names: Q8 → `compensation.<type>_pct`; Q20 → `ranking.rating_prio
 
 ## Answered
 _None yet._
+
+## Security-derived (docs/specs/security-addendum.md)
+
+| ID | Question | Placeholder |
+|----|----------|-------------|
+| SQ-SEC-1 | Dual approval for admin scope grants? | Same-scope grantor only |
+| SQ-SEC-2 | Finance dual-approval threshold and daily manual-credit cap? | ₹2,000 / ₹20,000 |
+| SQ-SEC-3 | "Not received" window after delivery? | 2 h |
+| SQ-SEC-4 | Is requiring a payment instrument for free trial acceptable to growth? | Required |

@@ -58,18 +58,24 @@ figcaption b{display:block;font-size:15px}
 figcaption span{font-size:13px;line-height:18px;color:var(--text-muted)}
 
 /* ===== Phone frame 360×740 ===== */
-.phone{width:360px;height:740px;border-radius:28px;border:8px solid #3A2A1F;background:var(--bg);box-shadow:var(--e2);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.phone{width:360px;max-width:100%;height:740px;border-radius:28px;border:8px solid #3A2A1F;background:var(--bg);box-shadow:var(--e2);display:flex;flex-direction:column;overflow:hidden;position:relative}
 .sbar{height:24px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:12px;font-weight:600;color:var(--text);background:var(--surface)}
 .apphdr{flex:none;display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:1px solid var(--divider);min-height:56px}
 .apphdr h3{font-size:20px;line-height:28px;font-weight:700;flex:1}
 .apphdr .back{min-width:44px;min-height:44px;border:0;background:none;border-radius:var(--r-md);display:grid;place-items:center;color:var(--text);cursor:pointer;margin-left:-10px}
 .scr{flex:1;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3)}
 .bnav{flex:none;display:flex;border-top:1px solid var(--divider);background:var(--surface)}
-.bnav button{flex:1;min-height:56px;border:0;background:none;font:600 11px/14px var(--font);color:var(--text-muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.bnav button{flex:1;min-height:56px;border:0;background:none;font:600 13px/16px var(--font);color:var(--text-muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
 .bnav button[aria-current=page]{color:var(--primary)}
 .simple{font-size:18px;line-height:28px}
-.simple .bnav button{min-height:64px;font-size:12px}
+.simple .bnav button{min-height:64px;font-size:14px}
 .simple .apphdr{min-height:64px}
+/* review fix UI-07/UI-08: simple density = 56 px targets, no 13 px captions for working info */
+.simple .back,.simple .apphdr .back{min-width:56px;min-height:56px}
+.simple .seg button{min-height:56px;font-size:16px}
+.simple .syncbar .btn{min-height:56px}
+.simple .cap{font-size:16px;line-height:24px}
+.check-row{display:flex;align-items:center;gap:var(--s3);min-height:56px;cursor:pointer}
 
 /* ===== Components ===== */
 .card{background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--e1);padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
@@ -188,6 +194,8 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
 .side .brand{color:#fff;margin-bottom:var(--s4);padding:0 var(--s2)}
 .side a{color:#FBEFE0;text-decoration:none;display:flex;align-items:center;gap:var(--s2);padding:0 var(--s3);min-height:40px;border-radius:var(--r-md);font-weight:500}
 .side a[aria-current=page]{background:var(--primary);color:#fff}
+.side a:focus-visible{outline-color:#fff} /* review fix UI-10: info ring is 1.88:1 on #3A2A1F; white is 13.72:1 */
+.side a{min-height:44px}
 .side .grp{font:600 11px/16px var(--font);text-transform:uppercase;letter-spacing:.08em;color:#D9C4AE;margin:var(--s3) var(--s3) var(--s1)}
 .dmain{display:flex;flex-direction:column;overflow:hidden}
 .dtop{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s5);background:var(--surface);border-bottom:1px solid var(--divider);min-height:60px}
@@ -269,6 +277,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
   <symbol id="i-sick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 10h.01M16 10h.01M8 16c2.5-2 5.5-2 8 0"/></symbol>
   <symbol id="i-door" viewBox="0 0 24 24"><path d="M5 21V3h11v18M16 21h3M12 12h.01"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M19 6a8 8 0 010 12"/></symbol>
 </svg>
 
 <header class="board-header">
@@ -332,7 +341,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
         <span id="c-otp-e" class="err"><svg class="i" aria-hidden="true"><use href="#i-excl"/></svg>That code didn't match. 2 tries left.</span>
       </div>
       <button class="btn btn-p btn-block">Verify</button>
-      <div class="row sb"><span class="cap" aria-live="polite">Resend in 0:24</span><button class="btn btn-g" disabled style="background:none;border:0">Resend code</button></div>
+      <div class="row sb"><span class="cap">Resend in 0:24</span><button class="btn btn-g" disabled style="background:none;border:0">Resend code</button></div>
       <div class="banner b-info"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>Dabba will never ask for this code on a call.</span></div>
     </div>
   </div>
@@ -427,8 +436,8 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
     <div class="scr">
       <fieldset class="col" style="border:0;padding:0;margin:0">
         <legend class="lbl" style="margin-bottom:8px">Plan</legend>
-        <label class="card" style="flex-direction:row;align-items:center;outline:2px solid var(--primary)"><input type="radio" name="pl" checked style="width:22px;height:22px"><span class="grow"><b>Monthly · 20 lunches</b><br><span class="cap">Mon–Fri · ₹95.00 per meal</span></span><b class="money">₹1,900</b></label>
-        <label class="card" style="flex-direction:row;align-items:center"><input type="radio" name="pl" style="width:22px;height:22px"><span class="grow"><b>Weekly · 5 lunches</b><br><span class="cap">₹105.00 per meal</span></span><b class="money">₹525</b></label>
+        <label class="card" style="flex-direction:row;align-items:center;outline:2px solid var(--primary)"><input type="radio" name="pl" checked style="width:22px;height:22px"><span class="grow"><b>Monthly · 20 lunches</b><br><span class="cap">Mon–Fri · ₹95.00 per meal</span></span><b class="money">₹1,900.00</b></label>
+        <label class="card" style="flex-direction:row;align-items:center"><input type="radio" name="pl" style="width:22px;height:22px"><span class="grow"><b>Weekly · 5 lunches</b><br><span class="cap">₹105.00 per meal</span></span><b class="money">₹525.00</b></label>
       </fieldset>
       <div class="row" style="gap:12px">
         <div class="field grow"><label for="c-start">Start</label><select id="c-start" class="input"><option>Mon 23 Dec</option></select></div>
@@ -500,12 +509,17 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
         <div class="banner b-warn"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>Meera couldn't cook today and no Jain cook nearby had space. <b>You won't be charged.</b> Sorry, Rohan.</span></div>
         <button class="btn btn-g" style="align-self:flex-start;padding-left:0">Report issue</button>
       </section>
+      <section class="card" aria-labelledby="h-s3">
+        <div class="row sb"><h4 id="h-s3">Priya · shared seat</h4><span class="chip c-warn"><svg class="i" aria-hidden="true"><use href="#i-sync"/></svg>Finding another cook</span></div>
+        <p>Sunita can't cook today. We're finding another veg, dairy-free cook nearby. Same price.</p>
+        <button class="btn btn-s btn-block"><svg class="i" aria-hidden="true"><use href="#i-skip"/></svg>Skip instead (no charge)</button>
+      </section>
       <div class="banner b-warn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Tomorrow's lunch: <b>change by Wed 22:00</b> · in 9 h</span></div>
       <div class="row"><button class="btn btn-s grow">Report issue</button><button class="btn btn-p grow">Open calendar</button></div>
     </div>
     <nav class="bnav" aria-label="Customer app"><button aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Home</button><button><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</button><button><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Discover</button><button><svg class="i" aria-hidden="true"><use href="#i-wallet"/></svg>Wallet</button><button><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>Profile</button></nav>
   </div>
-  <figcaption><b>Home · today's tracker (+ unfulfilled seat notice)</b><span>/ · CUS-04, FUL-05, FUL-06 · aria-live tracker (A11Y-04) · Q10</span></figcaption>
+  <figcaption><b>Home · today's tracker (+ unfulfilled seat, reallocating opt-out)</b><span>/ · CUS-04, FUL-05, FUL-06 · CUSAPP-FR-14 / AC-7 · aria-live tracker (A11Y-04) · Q10</span></figcaption>
 </figure>
 
 <figure>
@@ -514,7 +528,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
     <header class="apphdr"><h3>Calendar</h3><span class="cap">Ananya's seat</span></header>
     <div class="scr">
       <div class="row sb"><b>December 2026</b><span class="cap">17 of 20 meals left</span></div>
-      <div class="cal" role="grid" aria-label="December meals">
+      <div class="cal" role="group" aria-label="December meals">
         <span class="dow">M</span><span class="dow">T</span><span class="dow">W</span><span class="dow">T</span><span class="dow">F</span><span class="dow">S</span><span class="dow">S</span>
         <button aria-label="Mon 16 Dec, delivered" style="background:var(--success-bg);color:var(--success-chip)">16<small>✓</small></button>
         <button aria-label="Tue 17 Dec, delivered" style="background:var(--success-bg);color:var(--success-chip)">17<small>✓</small></button>
@@ -565,7 +579,7 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
       <div class="row" style="gap:12px"><div class="field grow"><label for="pz-f">From</label><select id="pz-f" class="input"><option>Tue 24 Dec</option></select></div><div class="field grow"><label for="pz-t">Until</label><select id="pz-t" class="input"><option>Wed 25 Dec</option></select></div></div>
       <p class="cap">2 meals won't be charged. Your plan end moves to 23 Jan.</p>
       <button class="btn btn-s btn-block">Pause 2 days</button>
-      <div class="banner b-info"><svg class="i" aria-hidden="true"><use href="#i-excl"/></svg><span><b>After cutoff:</b> "Too late to change Fri. You can still skip — ₹40.00 may apply (late skip)."</span></div>
+      <div class="banner b-info"><svg class="i" aria-hidden="true"><use href="#i-excl"/></svg><span><b>After Thu 22:00:</b> "Too late to change address or pause Fri. You can still skip by <b>Fri 07:00</b> — you won't be charged." Only <b>Skip (no charge)</b> stays enabled. <b>After Fri 07:00:</b> "Locked — contact support." (Times from server <code>changeDeadlineAt</code> / <code>lateSkipDeadlineAt</code>.)</span></div>
     </div>
   </div>
   <figcaption><b>Address change + pause (deadline near)</b><span>CUS-05, CUS-07, CUS-08 · DeadlineBadge warning &lt; 2 h · Q2, Q3</span></figcaption>
@@ -589,6 +603,28 @@ hr.d{border:0;border-top:1px solid var(--divider);margin:var(--s1) 0;width:100%}
     </div>
   </div>
   <figcaption><b>Shared seats (owner)</b><span>/subscriptions/:id/seats · CUS-09, CUS-10 · Q13</span></figcaption>
+</figure>
+
+<figure>
+  <div class="phone" role="group" aria-label="Customer: Seat food preferences and allergens">
+    <div class="sbar" aria-hidden="true"><span>13:24</span><span>4G ▮▮▮</span></div>
+    <header class="apphdr"><button class="back" aria-label="Back"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><h3>Priya's food</h3></header>
+    <div class="scr">
+      <fieldset class="col" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">Diet</legend>
+        <div class="seg"><button aria-pressed="true"><span class="vegmark" aria-hidden="true"></span>Veg</button><button aria-pressed="false">Jain</button></div>
+      </fieldset>
+      <fieldset class="col" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">Allergies — the cook will never put these in Priya's box</legend>
+        <div class="seg" role="group" aria-label="Allergens">
+          <button aria-pressed="false">Peanut</button><button aria-pressed="false">Tree nut</button><button aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Dairy</button><button aria-pressed="false">Gluten</button><button aria-pressed="false">Soy</button><button aria-pressed="false">Sesame</button><button aria-pressed="false">Egg</button><button aria-pressed="false">Shellfish</button><button aria-pressed="false">Mustard</button>
+        </div>
+      </fieldset>
+      <div class="banner b-bad" role="alert"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><b>Sunita's Tue dish has dairy.</b> Save anyway and we'll tell Sunita — or skip Tuesdays.</span></div>
+      <div class="field"><label for="sp-n">Note for cook (optional)</label><input id="sp-n" class="input" value="Less oil please" aria-describedby="sp-nh"><span id="sp-nh" class="cap">15 / 140</span></div>
+      <div class="field"><label for="sp-a">Default address</label><select id="sp-a" class="input"><option>Hinjewadi Ph 1 · Infosys Gate 3</option></select></div>
+      <button class="btn btn-p btn-block">Save</button>
+    </div>
+  </div>
+  <figcaption><b>Seat preferences · allergens (member)</b><span>/seat/:seatId/preferences · CUS-09, CUS-10 · UQ-04, UQ-07</span></figcaption>
 </figure>
 
 <figure>

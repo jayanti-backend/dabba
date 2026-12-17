@@ -248,7 +248,7 @@ Per-action codes (in 200 body): applied — none; duplicate — `REPLAY`, `ALREA
 - Two devices, same rider, same action concurrently ⇒ PK insert race; loser returns `duplicate`.
 - Two devices, different actions (deliver vs fail) ⇒ first committed wins (`SELECT … FOR UPDATE` on assignment); second `conflict ORDER_STATE_CHANGED`.
 - Ops cancels/reassigns while rider offline, rider delivers ⇒ `conflict`, alert `sync_conflict`, nothing overwritten.
-- Replacement cook confirmed (`onOrderChanged` with new cookId) before pickup ⇒ assignment `cook_id` updated, pickup stop moves, versions bumped.
+- Replacement cook confirmed (`order.status_changed` with new cookId → `onOrderStatusChanged`) before pickup ⇒ assignment `cook_id` updated, pickup stop moves, versions bumped.
 - Device clock 3 h behind ⇒ skew correction; device time in future ⇒ clamp.
 - Sync arrives next day ⇒ still applied (route date check is on snapshot read, not on sync).
 - Reception-only flag set after snapshot cached ⇒ version bump; old OTP proof still accepted only if policy fallback (NQ-D2).

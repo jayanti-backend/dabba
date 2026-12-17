@@ -222,7 +222,7 @@ Events added (docs/contracts.md §5): `subscription.created {subscriptionId, own
 - Payment captured after hold expiry → re-attempt reserve; success → ACTIVE; failure → PAYMENT_EXPIRED, captured amount stays in prepaid, settlement per Q4 immediately; owner + ops notified.
 - Duplicate `payment.captured` → no-op (`payment_id` UNIQUE, period status check).
 - Two concurrent subscribes for the last slot → exactly one succeeds (ADR-03).
-- Skip after order generated (pre late cutoff) → `orders.applySeatDayChange` → order SKIPPED, order releases capacity. Skip when order already PREPARING+ → ORDER_IN_PROGRESS.
+- Skip after order generated (pre late cutoff) → in_tx event `seat_day.changed` → orders handler → order SKIPPED, order releases capacity. Skip when order already PREPARING+ → ORDER_IN_PROGRESS.
 - Allergen added after cutoff → propagated to order snapshot; orders re-checks compatibility (may trigger reallocation).
 - Member leaves: seat stays, owner keeps paying until removed. Member's address used as override → reverts to seat default for future changeable days.
 - Holiday added on a date with paid seat-days → HOLIDAY, released, settles as unused (Q4).
