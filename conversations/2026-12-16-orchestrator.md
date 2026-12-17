@@ -20,3 +20,8 @@
 ## Phase 3–4
 - User request: include DevOps operations in build → ADR-14 + DevOps Lead agent writing `docs/specs/devops.md`.
 - 5 parallel agents: (identity, cooks, menus, capacity, discovery), (subscriptions, growth, orders, fulfilment), (delivery, containers, notifications, ops), (ledger, support), (4 client apps + ui-system).
+
+## M0 progress (2026-12-17)
+- T-004 merged (bfa14c6); typecheck + tests green on main. Critique: 1 High (apps log out on network error → offline rider sent to login) + 3 Medium; fix round 1 assigned to new agent.
+- Agents hit weekly usage limit (resets 2026-12-20 06:30 IST); resumed T-002/003, T-005, T-004 fix from saved state. User stopped T-005 mid-run (runbooks pending; worktree branch `worktree-agent-a339f30…` keeps partial work).
+- Transcripts exported to `conversations/session-orchestrator-transcript.md` + `conversations/agents/` via `scripts/export-conversations.py` (email/username redacted). Re-run at each milestone.
