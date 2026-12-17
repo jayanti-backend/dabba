@@ -53,4 +53,27 @@ describe('admin app shell', () => {
     expect(screen.queryByRole('link', { name: 'Ledger' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
   });
+
+  describe('scope-aware nav fails closed (ADMAPP-BR-2, critique T-004 #2)', () => {
+    beforeEach(() => vi.stubGlobal('fetch', vi.fn()));
+
+    it.each([
+      ['no scopes field', {}],
+      ['null user', null],
+      ['malformed scopes', { scopes: 'finance' }],
+    ])('hides finance (and ops) when %s', (_name, user) => {
+      session.setToken('at', user);
+      renderAt('/policies');
+      expect(screen.queryByRole('link', { name: 'Ledger' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Policies' })).toBeInTheDocument();
+    });
+
+    it('shows finance only with the finance scope', () => {
+      session.setToken('at', { scopes: ['finance'] });
+      renderAt('/policies');
+      expect(screen.getByRole('link', { name: 'Ledger' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
+    });
+  });
 });

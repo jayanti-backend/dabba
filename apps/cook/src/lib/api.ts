@@ -69,23 +69,33 @@ async function raw(path: string, opts: RequestOptions, token: string | null): Pr
   });
 }
 
-let refreshing: Promise<boolean> | null = null;
+export type RefreshResult = 'authenticated' | 'anonymous' | 'offline';
 
-/** Exchange the httpOnly refresh cookie for a new access token. Single-flight. */
-export function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
+let refreshing: Promise<RefreshResult> | null = null;
+
+/**
+ * Exchange the httpOnly refresh cookie for a new access token. Single-flight.
+ * The session is cleared ONLY when the server rejects the cookie (401/403). A network failure or
+ * a 5xx means "can't tell right now": the result is 'offline' and the user stays where they are.
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  refreshing ??= (async (): Promise<RefreshResult> => {
     try {
       const res = await raw('/auth/refresh', { method: 'POST', body: {}, auth: false }, null);
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
         session.clear();
-        return false;
+        return 'anonymous';
+      }
+      if (!res.ok) {
+        session.markOffline();
+        return 'offline';
       }
       const data = (await res.json()) as { accessToken: string; user?: unknown };
       session.setToken(data.accessToken, data.user);
-      return true;
+      return 'authenticated';
     } catch {
-      session.clear();
-      return false;
+      session.markOffline();
+      return 'offline';
     } finally {
       refreshing = null;
     }
@@ -97,7 +107,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   const useAuth = opts.auth !== false;
   let res = await raw(path, opts, useAuth ? session.getToken() : null);
   if (res.status === 401 && useAuth) {
-    if (await refreshSession()) res = await raw(path, opts, session.getToken());
+    if ((await refreshSession()) === 'authenticated') res = await raw(path, opts, session.getToken());
   }
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;

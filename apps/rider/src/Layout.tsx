@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from 'react-router';
 import { AppHeader, AppShell, BottomNav, SyncBar, type NavItem } from '@dabba/ui';
 import { useOnline } from './hooks/useOnline';
+import { useSession } from './lib/session';
 import { RouterLink } from './RouterLink';
 import { APP_NAME } from './config';
 
@@ -18,11 +19,16 @@ const isCurrent = (pathname: string, href: string) =>
 export function Layout() {
   const { pathname } = useLocation();
   const online = useOnline();
+  const s = useSession();
+  // Offline = no connectivity, or the session refresh couldn't reach the server (cached profile mode).
+  const offline = !online || s.status === 'offline';
+  const riderName =
+    s.status === 'offline' ? s.profile?.name : (s.status === 'authenticated' ? (s.user as { name?: unknown } | null)?.name : undefined);
   return (
     <AppShell
       density="simple"
-      header={<AppHeader title={APP_NAME} />}
-      topBar={online ? null : <SyncBar state={{ kind: 'offline', pending: 0 }} />}
+      header={<AppHeader title={APP_NAME} subtitle={typeof riderName === 'string' ? riderName : undefined} />}
+      topBar={offline ? <SyncBar state={{ kind: 'offline', pending: 0 }} /> : null}
       nav={
         <BottomNav
           label="Rider app"

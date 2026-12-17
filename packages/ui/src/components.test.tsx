@@ -13,6 +13,7 @@ import {
   Money,
   OtpLoginForm,
   Select,
+  Sheet,
   StatusChip,
   Stepper,
   SyncBar,
@@ -101,6 +102,34 @@ describe('Dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+
+  it('makes the background inert while open and restores it on close', async () => {
+    const user = userEvent.setup();
+    const preInert = document.createElement('div');
+    preInert.setAttribute('inert', '');
+    document.body.appendChild(preInert);
+    const { container } = render(<DialogHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Skip Wed lunch?' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const overlay = dialog.parentElement!;
+    expect(overlay.parentElement).toBe(document.body);
+    expect(container).toHaveAttribute('inert');
+    expect(overlay).not.toHaveAttribute('inert');
+
+    await user.keyboard('{Escape}');
+    expect(container).not.toHaveAttribute('inert');
+    expect(preInert).toHaveAttribute('inert'); // app-owned inert untouched
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
+    preInert.remove();
+  });
+
+  it('Sheet variant is modal too', () => {
+    const { container } = render(<Sheet open onClose={() => {}} title="Pick a slot" />);
+    expect(screen.getByRole('dialog', { name: 'Pick a slot' })).toHaveAttribute('aria-modal', 'true');
+    expect(container).toHaveAttribute('inert');
+  });
 });
 
 describe('Tabs keyboard', () => {
@@ -183,6 +212,28 @@ describe('Stepper', () => {
     await user.click(inc);
     expect(screen.getByRole('group', { name: 'Meals per day' })).toHaveTextContent('2');
     expect(inc).toBeDisabled();
+  });
+
+  it('moves focus to the other button when one disables at max/min (not to body)', async () => {
+    const user = userEvent.setup();
+    function H() {
+      const [v, setV] = useState(1);
+      return <Stepper label="Seats" value={v} onChange={setV} min={0} max={2} />;
+    }
+    render(<H />);
+    const inc = screen.getByRole('button', { name: 'Increase Seats' });
+    const dec = screen.getByRole('button', { name: 'Decrease Seats' });
+    inc.focus();
+    await user.keyboard('{Enter}');
+    expect(inc).toBeDisabled();
+    expect(dec).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    expect(dec).not.toBeDisabled();
+    expect(dec).toHaveFocus(); // still enabled → focus stays put
+    await user.keyboard('{Enter}');
+    expect(dec).toBeDisabled();
+    expect(inc).toHaveFocus();
   });
 });
 

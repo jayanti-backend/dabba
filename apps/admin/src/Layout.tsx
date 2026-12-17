@@ -45,10 +45,14 @@ const GROUPS: Array<{ label?: string; scope?: Scope; items: Item[] }> = [
 const isCurrent = (pathname: string, href: string) =>
   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 
-/** UI-only scope gating (ADMAPP-BR-2); the server enforces with 403. Unknown scopes → show all. */
+/**
+ * UI-only scope gating (ADMAPP-BR-2); the server enforces with 403.
+ * Fails closed: missing/malformed scopes → scoped groups (finance, ops) are hidden.
+ */
 function visibleGroups(user: unknown, pathname: string): SideNavGroup[] {
-  const scopes = (user as { scopes?: string[] } | null)?.scopes;
-  return GROUPS.filter((g) => !g.scope || !scopes || scopes.includes(g.scope)).map((g) => ({
+  const raw = (user as { scopes?: unknown } | null)?.scopes;
+  const scopes = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  return GROUPS.filter((g) => !g.scope || scopes.includes(g.scope)).map((g) => ({
     label: g.label,
     items: g.items.map((i) => ({ ...i, current: isCurrent(pathname, i.href) })),
   }));

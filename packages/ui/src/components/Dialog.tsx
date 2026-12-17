@@ -43,6 +43,7 @@ export function Dialog({
 }: DialogProps) {
   const id = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -50,12 +51,26 @@ export function Dialog({
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = panelRef.current;
+    // Make everything outside the modal inert (not focusable, hidden from AT). Only siblings we
+    // changed are restored, so app-owned `inert` and stacked dialogs keep working.
+    const overlay = overlayRef.current;
+    const inerted: Element[] = [];
+    if (overlay) {
+      for (const el of Array.from(document.body.children)) {
+        if (el === overlay || el.contains(overlay) || el.hasAttribute('inert')) continue;
+        if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'TEMPLATE') continue;
+        el.setAttribute('inert', '');
+        inerted.push(el);
+      }
+    }
     const target = initialFocusRef?.current ?? (panel ? focusables(panel)[0] : undefined) ?? panel;
     target?.focus();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
+      // Restore before refocusing: inert elements can't take focus.
+      for (const el of inerted) el.removeAttribute('inert');
       opener?.focus();
     };
     // Run only on open/close; initialFocusRef is read once at open time.
@@ -94,6 +109,7 @@ export function Dialog({
 
   return createPortal(
     <div
+      ref={overlayRef}
       role="presentation"
       className={cx('overlay', variant === 'sheet' && 'overlay-sheet')}
       onMouseDown={(e) => {
